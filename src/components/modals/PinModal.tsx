@@ -19,6 +19,17 @@ function initialStep(mode: PinMode): Step {
 export function PinModal() {
   const showPinModal = useParentStore((s) => s.showPinModal);
   const pinMode = useParentStore((s) => s.pinMode);
+
+  // Mount a brand-new dialog for every opening and every mode. Its digits/step
+  // state must never survive into the next session: the auto-advance effect
+  // below acts on whatever 4 digits it holds, so a PIN left over from a
+  // previous unlock would auto-verify when the dialog reopened in another mode
+  // (e.g. unlock → Factory Reset) and run that action without asking.
+  if (!showPinModal) return null;
+  return <PinDialog key={pinMode} pinMode={pinMode} />;
+}
+
+function PinDialog({ pinMode }: { pinMode: PinMode }) {
   const closePinModal = useParentStore((s) => s.closePinModal);
   const setPin = useParentStore((s) => s.setPin);
   const verifyPin = useParentStore((s) => s.verifyPin);
@@ -26,21 +37,11 @@ export function PinModal() {
   const runPendingAction = useParentStore((s) => s.runPendingAction);
   const { t } = useTranslation();
 
-  const [step, setStep] = useState<Step>('verify');
+  // Fresh per session (see PinModal above), so these start clean every time.
+  const [step, setStep] = useState<Step>(() => initialStep(pinMode));
   const [digits, setDigits] = useState('');
   const [savedNewPin, setSavedNewPin] = useState('');
   const [error, setError] = useState('');
-
-  // Reset all local state whenever the modal opens so a second invocation
-  // doesn't inherit stale digits/step from the previous session.
-  useEffect(() => {
-    if (showPinModal) {
-      setStep(initialStep(pinMode));
-      setDigits('');
-      setSavedNewPin('');
-      setError('');
-    }
-  }, [showPinModal, pinMode]);
 
   const handleDigit = useCallback((d: string) => {
     setError('');
@@ -99,9 +100,7 @@ export function PinModal() {
     }
   }, [digits, step, pinMode, verifyPin, clearPin, setPin, runPendingAction, savedNewPin, t]);
 
-  const dialogRef = useModalA11y(showPinModal, closePinModal);
-
-  if (!showPinModal) return null;
+  const dialogRef = useModalA11y(true, closePinModal);
 
   const { title, subtitle } = titles(t, pinMode, step);
   // Only show the "no recovery" warning on the first step of creating a new
