@@ -1,3 +1,4 @@
+import { currentMealSpeech } from '../data/boardVocabulary';
 import { create } from 'zustand';
 import { db, type Symbol as DbSymbol, type SymbolOverride } from '../db';
 
@@ -57,7 +58,7 @@ export const useSymbolOverridesStore = create<OverridesState>((set, get) => ({
 // store holds, which is mutated synchronously inside set/delete actions.
 export function applyOverride(symbol: DbSymbol): DbSymbol {
   const over = useSymbolOverridesStore.getState().overrides.get(symbol.id);
-  if (!over) return symbol;
+  if (!over) return currentMealSpeech(symbol);
   return {
     ...symbol,
     ...(over.emoji !== undefined     ? { emoji: over.emoji } : {}),
@@ -70,21 +71,7 @@ export function applyOverride(symbol: DbSymbol): DbSymbol {
 }
 
 export function applyOverrides(symbols: DbSymbol[]): DbSymbol[] {
-  const map = useSymbolOverridesStore.getState().overrides;
-  if (map.size === 0) return symbols;
-  return symbols.map((s) => {
-    const o = map.get(s.id);
-    if (!o) return s;
-    return {
-      ...s,
-      ...(o.emoji !== undefined     ? { emoji: o.emoji } : {}),
-      ...(o.label !== undefined     ? { label: o.label } : {}),
-      ...(o.phrase !== undefined    ? { phrase: o.phrase } : {}),
-      ...(o.imageUrl !== undefined  ? { imageUrl: o.imageUrl } : {}),
-      ...(o.audioBlob !== undefined ? { audioBlob: o.audioBlob } : {}),
-      ...(o.audioMime !== undefined ? { audioMime: o.audioMime } : {}),
-    };
-  });
+  return symbols.map(applyOverride);
 }
 
 export function hasOverride(id: string): boolean {

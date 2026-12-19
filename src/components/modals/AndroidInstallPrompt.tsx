@@ -57,7 +57,7 @@ export function AndroidInstallPrompt() {
   return (
     <div className="android-install-banner">
       <div className="android-install-content">
-        <span className="android-install-icon">📱</span>
+        <span className="android-install-icon" aria-hidden="true">📱</span>
         <div className="android-install-text">
           <strong>{t('install.androidTitle', 'Install FreeVoice as an app')}</strong>
           <span className="android-install-sub">

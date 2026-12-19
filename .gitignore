@@ -39,3 +39,6 @@ android/build/
 android/app/build/
 *.apk
 *.aab
+
+# Local candidate checks (stored separately from the deployed app)
+/review-results/

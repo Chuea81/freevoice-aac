@@ -1,6 +1,8 @@
 import { create } from 'zustand';
+import { packVersion, verifyPilot } from '../data/pilotPictures';
 import { db } from '../db';
 
+export type BoardTheme = 'classic' | 'ocean';
 export type LabelPosition = 'below' | 'above' | 'hidden';
 export type ColorScheme = 'default' | 'fitzgerald';
 export type SkinTone = 'default' | 'light' | 'medium-light' | 'medium' | 'medium-dark' | 'dark';
@@ -8,6 +10,10 @@ export type SkinTone = 'default' | 'light' | 'medium-light' | 'medium' | 'medium
 interface SettingsState {
   gridColumns: number;
   symbolSize: 'small' | 'medium' | 'large';
+  boardTheme: BoardTheme;
+  themeSaving: boolean;
+  themeError: boolean;
+  setBoardTheme: (theme: BoardTheme) => Promise<void>;
   cardStyle: 'colors' | 'pastel' | 'high-contrast';
   autoSpeak: boolean;
   loaded: boolean;
@@ -18,7 +24,14 @@ interface SettingsState {
   auditoryTouch: boolean;
   dwellTime: number;
   showFastPhrases: boolean;
+  // Legacy showCoreWords controls the existing prediction row.
   showCoreWords: boolean;
+  fixedWords: boolean;
+  healthPictures: boolean;
+  pilotEnabled: boolean;
+  pilotBusy: boolean;
+  pilotError: boolean;
+  setPilot: (enabled: boolean) => Promise<void>;
   onboardingDone: boolean;
   androidInstallDismissed: boolean;
   touchDelay: number;
@@ -34,6 +47,8 @@ interface SettingsState {
   setDwellTime: (ms: number) => void;
   setShowFastPhrases: (on: boolean) => void;
   setShowCoreWords: (on: boolean) => void;
+  setFixedWords: (on: boolean) => void;
+  setHealthPictures: (on: boolean) => void;
   setOnboardingDone: (done: boolean) => void;
   setAndroidInstallDismissed: (dismissed: boolean) => void;
   setTouchDelay: (ms: number) => void;
@@ -44,9 +59,28 @@ async function persist(key: string, value: string) {
   await db.settings.put({ key, value });
 }
 
-export const useSettingsStore = create<SettingsState>((set) => ({
+export const useSettingsStore = create<SettingsState>((set, get) => ({
   gridColumns: 0,
   symbolSize: 'medium',
+  boardTheme: 'classic',
+  themeSaving: false,
+  themeError: false,
+  setBoardTheme: async theme => {
+    if (get().themeSaving) return;
+    if (theme === get().boardTheme) {
+      set({ themeError: false });
+      return;
+    }
+    set({ themeSaving: true, themeError: false });
+    try {
+      await persist('boardTheme', theme);
+      set({ boardTheme: theme });
+    } catch {
+      set({ themeError: true });
+    } finally {
+      set({ themeSaving: false });
+    }
+  },
   cardStyle: 'colors',
   autoSpeak: true,
   loaded: false,
@@ -57,6 +91,24 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   dwellTime: 0,
   showFastPhrases: true,
   showCoreWords: true,
+  fixedWords: false,
+  healthPictures: false,
+  pilotEnabled: false,
+  pilotBusy: false,
+  pilotError: false,
+  setPilot: async enabled => {
+    if (get().pilotBusy) return;
+    set({ pilotBusy: true, pilotError: false });
+    try {
+      if (enabled) await verifyPilot();
+      await persist('picturePack', enabled ? packVersion : 'original');
+      set({ pilotEnabled: enabled });
+    } catch {
+      set({ pilotError: true });
+    } finally {
+      set({ pilotBusy: false });
+    }
+  },
   onboardingDone: false,
   androidInstallDismissed: false,
   touchDelay: 0,
@@ -71,6 +123,8 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setAuditoryTouch: (on) => { set({ auditoryTouch: on }); persist('auditoryTouch', String(on)); },
   setDwellTime: (ms) => { set({ dwellTime: ms }); persist('dwellTime', String(ms)); },
   setShowFastPhrases: (on) => { set({ showFastPhrases: on }); persist('showFastPhrases', String(on)); },
+  setFixedWords: (on) => { set({ fixedWords: on }); persist('fixedWords', String(on)); },
+  setHealthPictures: (on) => { set({ healthPictures: on }); persist('healthPictures', String(on)); },
   setShowCoreWords: (on) => { set({ showCoreWords: on }); persist('showCoreWords', String(on)); },
   setOnboardingDone: (done) => { set({ onboardingDone: done }); persist('onboardingDone', String(done)); },
   setAndroidInstallDismissed: (dismissed) => { set({ androidInstallDismissed: dismissed }); persist('androidInstallDismissed', String(dismissed)); },
@@ -80,8 +134,11 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     const all = await db.settings.toArray();
     const map = new Map(all.map((s) => [s.key, s.value]));
 
+    const requested = map.get('picturePack') === packVersion;
     set({
+      pilotEnabled: false, pilotBusy: requested, pilotError: false,
       loaded: true,
+      boardTheme: map.get('boardTheme') === 'ocean' ? 'ocean' : 'classic',
       ...(map.has('gridColumns') && { gridColumns: Number(map.get('gridColumns')) }),
       ...(map.has('symbolSize') && { symbolSize: map.get('symbolSize') as 'small' | 'medium' | 'large' }),
       ...(map.has('cardStyle') && { cardStyle: map.get('cardStyle') as 'colors' | 'pastel' | 'high-contrast' }),
@@ -94,10 +151,23 @@ export const useSettingsStore = create<SettingsState>((set) => ({
       // Support both old key (showQuickFires) and new key (showFastPhrases) for migration
       ...(map.has('showFastPhrases') ? { showFastPhrases: map.get('showFastPhrases') === 'true' }
         : map.has('showQuickFires') ? { showFastPhrases: map.get('showQuickFires') === 'true' } : {}),
+      fixedWords: map.get('fixedWords') === 'true',
+      healthPictures: map.get('healthPictures') === 'true',
       ...(map.has('showCoreWords') && { showCoreWords: map.get('showCoreWords') === 'true' }),
       ...(map.has('onboardingDone') && { onboardingDone: map.get('onboardingDone') === 'true' }),
       ...(map.has('androidInstallDismissed') && { androidInstallDismissed: map.get('androidInstallDismissed') === 'true' }),
       ...(map.has('touchDelay') && { touchDelay: Number(map.get('touchDelay')) }),
     });
+    // Keep the board available immediately, even if a file is missing.
+    if (requested) {
+      try {
+        await verifyPilot();
+        set({ pilotEnabled: true });
+      } catch {
+        set({ pilotError: true });
+      } finally {
+        set({ pilotBusy: false });
+      }
+    }
   },
 }));

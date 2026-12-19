@@ -19,23 +19,46 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
-      injectRegister: 'auto',
+      registerType: 'prompt',
+      injectRegister: false,
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}', 'characters/manifest.json'],
         // Do NOT precache the character art (~148MB of emotion PNGs + sprite
         // sheets). Precaching forced every device to download all of it on
         // first load. It's now fetched on demand and kept via the CacheFirst
         // runtime rule below.
         globIgnores: [
+          // A missing trial file must never block offline installation of the board.
+          '**/symbols/pilot-v1/**',
           '**/tts.worker-*.js',
           '**/kokoroWorker-*.js',
           '**/*.wasm',
           '**/*.onnx',
-          '**/characters/**',
+          '**/characters/**/*.{png,webp,jpg,jpeg,svg}',
         ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
+          {
+            // verifyPilot also writes and checks this cache if the first page
+            // hasn't yet been claimed by the worker. Bump the path with the art.
+            urlPattern: /\/symbols\/pilot-v1\/[^/]+\.(webp|md)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'freevoice-pictures-pilot-v1',
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Install the optional speech engine only after a device requests
+            // it. Model data stays under kokoro-js cache management.
+            urlPattern: /\/assets\/(tts\.worker-.*\.js|ort-wasm-.*\.wasm)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'voice-engine',
+              expiration: { maxEntries: 4 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             // Character art: downloaded only when shown, then cached for offline.
             urlPattern: /\/characters\/.*\.(?:png|webp|jpe?g)$/i,
@@ -90,7 +113,7 @@ export default defineConfig({
         ],
         navigateFallback: '/app/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/admin\//, /^\/terms/],
-        skipWaiting: true,
+        skipWaiting: false,
         clientsClaim: true,
       },
       manifest: false,

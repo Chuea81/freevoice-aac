@@ -1,16 +1,21 @@
+import { useTranslation } from 'react-i18next';
+import { BoardIcon } from '../BoardIcon';
+import { useSettingsStore } from '../../store/settingsStore';
 import { useBoardStore } from '../../store/boardStore';
+import { boardLabel, displaySymbol } from '../../data/boardVocabulary';
 import { db } from '../../db';
 import { useEffect, useState } from 'react';
 import { useTouchDelay } from '../../hooks/useTouchDelay';
 
 interface CrumbButtonProps {
   label: string;
+  home?: boolean;
   active?: boolean;
   isCurrent?: boolean;
   onActivate: () => void;
 }
 
-function CrumbButton({ label, active, isCurrent, onActivate }: CrumbButtonProps) {
+function CrumbButton({ label, home, active, isCurrent, onActivate }: CrumbButtonProps) {
   const delayProps = useTouchDelay(onActivate);
   return (
     <button
@@ -18,12 +23,15 @@ function CrumbButton({ label, active, isCurrent, onActivate }: CrumbButtonProps)
       {...delayProps}
       aria-current={isCurrent ? 'page' : undefined}
     >
+      {home && <BoardIcon name="home" />}
       {label}
     </button>
   );
 }
 
 export function BreadcrumbNav() {
+  const { t, i18n } = useTranslation();
+  const ocean = useSettingsStore(s => s.boardTheme === 'ocean');
   const navStack = useBoardStore((s) => s.navStack);
   const activeTab = useBoardStore((s) => s.activeTab);
   const navigateToCrumb = useBoardStore((s) => s.navigateToCrumb);
@@ -36,9 +44,10 @@ export function BreadcrumbNav() {
   }, [activeTab]);
 
   return (
-    <nav id="breadcrumb" className="scroll-none" aria-label="Board navigation">
+    <nav id="breadcrumb" className="scroll-none" aria-label={t('speech.crumbs')}>
       <CrumbButton
-        label={rootLabel}
+        label={boardLabel(activeTab, rootLabel, i18n.language)}
+        home={ocean && activeTab === 'home' && navStack.length === 0}
         active={navStack.length === 0}
         isCurrent={navStack.length === 0}
         onActivate={() => navigateToCrumb(-1)}
@@ -48,7 +57,7 @@ export function BreadcrumbNav() {
         <span key={i} style={{ display: 'contents' }}>
           <span className="crumb-sep" aria-hidden="true">›</span>
           <CrumbButton
-            label={step.label}
+            label={displaySymbol(step.category, i18n.language).label}
             active={i === navStack.length - 1}
             isCurrent={i === navStack.length - 1}
             onActivate={() => navigateToCrumb(i)}

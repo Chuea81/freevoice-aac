@@ -1,5 +1,19 @@
 {
+  "boardTheme": {
+    "title": "Aspetto della tabella",
+    "classic": "Classico",
+    "ocean": "Oceano",
+    "hint": "Scegli lo stile della tabella. Parole, immagini e voce restano invariate.",
+    "error": "Salvataggio non riuscito. Lo stile precedente è ancora attivo. Scegli di nuovo per riprovare."
+  },
+  "previewPhrase": "Vorrei andare al parco, per favore.",
   "speech": {
+    "playbackFailed": "Impossibile riprodurre l’audio.",
+    "retryPlayback": "Riprova",
+    "showMessage": "Mostra messaggio",
+    "messageDialog": "Messaggio in caratteri grandi",
+    "closeMessage": "Chiudi messaggio",
+    "dismissFailure": "Chiudi avviso audio",
     "speak": "PARLA",
     "undo": "ANNULLA",
     "clear": "CANCELLA",

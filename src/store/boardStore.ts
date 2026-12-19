@@ -1,25 +1,39 @@
+import type { PilotPicture } from '../data/pilotPictures';
 import { create } from 'zustand';
 import { db, seedIfNeeded, type Symbol as DbSymbol, type Board as DbBoard } from '../db';
+import { displaySymbol, rankedMatches } from '../data/boardVocabulary';
 import { cardColor } from '../data/defaultBoards';
 import { getBritishVoiceOverride } from '../data/britishVoiceOverrides';
-import { applyOverrides } from './symbolOverridesStore';
+import { applyOverrides, useSymbolOverridesStore } from './symbolOverridesStore';
 
 interface NavStep {
   boardId: string;
-  label: string;
-  emoji: string;
+  category: DbSymbol;
 }
 
 export interface SpeechToken {
   emoji: string;
   text: string;
+  language?: string;
+  typed?: boolean;
+  pictureId?: string;
+  picture?: string;
+  pilot?: PilotPicture;
+  imageUrl?: string;
 }
 
 interface BoardState {
   currentBoardId: string;
+  displayedBoardId: string | null;
   navStack: NavStep[];
   activeTab: string;
   outputTokens: SpeechToken[];
+  draft: string;
+  draftLanguage?: string;
+  keyboardOpen: boolean;
+  setDraft: (text: string, language: string) => void;
+  setKeyboardOpen: (open: boolean) => void;
+  commitDraft: () => void;
   symbols: DbSymbol[];
   isSeeded: boolean;
 
@@ -30,16 +44,17 @@ interface BoardState {
   // Search
   searchResults: DbSymbol[];
   searchQuery: string;
+  searchBoards: Map<string, string>;
 
   // Pronunciation dictionary
   pronunciations: Map<string, string>;
 
   // Actions
-  setActiveTab: (tabId: string) => void;
-  navigateToBoard: (boardId: string, label: string, emoji: string) => void;
+  setActiveTab: (tabId: string) => Promise<void>;
+  navigateToBoard: (boardId: string, category: DbSymbol) => void;
   navigateToCrumb: (index: number) => void;
   loadSymbols: (boardId: string) => Promise<void>;
-  addToken: (emoji: string, text: string) => void;
+  addToken: (emoji: string, text: string, language?: string, visual?: Pick<SpeechToken, 'pictureId' | 'picture' | 'imageUrl' | 'pilot'>) => void;
   removeLastToken: () => void;
   clearTokens: () => void;
   seedDatabase: () => Promise<void>;
@@ -72,6 +87,7 @@ interface BoardState {
     imageUrl: string | undefined,
     parentId?: string,
   ) => Promise<string>;
+  restoreBoard: (boardId: string) => Promise<void>;
   deleteBoard: (boardId: string) => Promise<void>;
 
   // Move symbol between boards
@@ -109,9 +125,7 @@ interface BoardState {
   deleteCustomBoardMoveContents: (boardId: string, moveToBoardId: string) => Promise<void>;
   // Copy a custom button into the same board with " (copy)" suffix.
   duplicateCustomButton: (id: string) => Promise<void>;
-  // Re-write `order` for the given custom symbol ids in the order received.
-  // Built-in symbols on the same board keep their existing positions; custom
-  // ones are renumbered to sit AFTER the highest built-in order.
+  // Reorder personal items within their existing slots.
   reorderSymbolsInBoard: (boardId: string, customIdsInOrder: string[]) => Promise<void>;
   // Reorder custom category-tile symbols on the home grid, plus the matching
   // Board.order so the data stays consistent.
@@ -124,10 +138,10 @@ interface BoardState {
   setSymbolHighlight: (id: string, color: string | null) => Promise<void>;
 
   // Sort
-  sortBoardAlphabetically: (boardId: string) => Promise<void>;
+  sortBoardAlphabetically: (boardId: string, language: string) => Promise<void>;
 
   // Search
-  searchSymbols: (query: string) => Promise<void>;
+  searchSymbols: (query: string, language: string) => Promise<void>;
   clearSearch: () => void;
 
   // Pronunciation
@@ -141,29 +155,93 @@ interface BoardState {
   loadCoreWords: () => Promise<void>;
 }
 
+const systemBoards = new Set(['quickfires', 'corewords', 'repairs']);
+
+async function nextOrder(boardId: string) {
+  if (systemBoards.has(boardId) || !await db.boards.get(boardId)) throw new Error('Choose a board first.');
+  const last = await db.symbols.where('[boardId+order]')
+    .between([boardId, -Infinity], [boardId, Infinity]).last();
+  return (last?.order ?? -1) + 1;
+}
+
+async function linkBoard(board: DbBoard, parentId: string, color: string, imageUrl?: string) {
+  await db.symbols.add({
+    id: `user-${crypto.randomUUID()}`,
+    boardId: parentId, isCategory: true, targetBoardId: board.id,
+    label: board.name, phrase: board.name, emoji: board.emoji, color, imageUrl,
+    order: await nextOrder(parentId),
+  });
+}
+
+// Only cache tile IDs and CSS heights on this device. Settings may move a
+// word before the source board has been opened again after a restart.
+const tileHeightKey = 'fv_tile_heights';
+const personalTileHeights = new Map<string, number>();
+try {
+  const saved = JSON.parse(window.localStorage.getItem(tileHeightKey) ?? '[]');
+  if (Array.isArray(saved)) {
+    for (const pair of saved) {
+      if (!Array.isArray(pair)) continue;
+      const [id, height] = pair;
+      if (typeof id === 'string' && typeof height === 'number' && height > 0 && height <= 2048) {
+        personalTileHeights.set(id, height);
+      }
+    }
+  }
+} catch { /* A blocked or invalid layout cache must never prevent communication. */ }
+
+export function rememberTileHeights(sizes: [string, number][]) {
+  let changed = false;
+  for (const [id, height] of sizes) {
+    if (height <= 0 || personalTileHeights.get(id) === height) continue;
+    personalTileHeights.set(id, Math.min(height, 2048));
+    changed = true;
+  }
+  if (!changed) return;
+  try {
+    window.localStorage.setItem(tileHeightKey, JSON.stringify([...personalTileHeights]));
+  } catch { /* Retain this session's measurements if storage is unavailable. */ }
+}
+
+let searchGeneration = 0;
+
 export const useBoardStore = create<BoardState>((set, get) => ({
   currentBoardId: 'home',
+  displayedBoardId: null,
   navStack: [],
   activeTab: 'home',
   outputTokens: [],
+  draft: '',
+  keyboardOpen: false,
+  setDraft: (draft, language) => set(s => ({
+    draft, draftLanguage: draft.trim() ? s.draftLanguage || language : undefined,
+  })),
+  setKeyboardOpen: keyboardOpen => set({ keyboardOpen }),
+  commitDraft: () => set(({ draft, draftLanguage, outputTokens }) => ({
+    outputTokens: draft.trim()
+      ? [...outputTokens, { emoji: '⌨️', text: draft.trim(), language: draftLanguage, typed: true }]
+      : outputTokens,
+    draft: '', draftLanguage: undefined,
+  })),
   symbols: [],
   isSeeded: false,
   quickFireSymbols: [],
   coreWordSymbols: [],
   searchResults: [],
   searchQuery: '',
+  searchBoards: new Map(),
   pronunciations: new Map(),
 
   setActiveTab: (tabId: string) => {
     set({ activeTab: tabId, navStack: [], currentBoardId: tabId });
-    get().loadSymbols(tabId);
+    return get().loadSymbols(tabId);
   },
 
-  navigateToBoard: (boardId: string, label: string, emoji: string) => {
+  navigateToBoard: (boardId: string, category: DbSymbol) => {
     const { navStack } = get();
     set({
       currentBoardId: boardId,
-      navStack: [...navStack, { boardId, label, emoji }],
+      navStack: [...navStack, { boardId, category }],
     });
     get().loadSymbols(boardId);
   },
@@ -188,55 +266,57 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       .where('boardId')
       .equals(boardId)
       .sortBy('order');
-    set({ symbols: applyOverrides(raw) });
+    if (get().currentBoardId === boardId) {
+      set({ displayedBoardId: boardId, symbols: applyOverrides(raw) });
+    }
   },
 
-  addToken: (emoji: string, text: string) => {
+  addToken: (emoji, text, language, visual) => {
     set((state) => ({
-      outputTokens: [...state.outputTokens, { emoji, text }],
+      outputTokens: [...state.outputTokens, {
+        emoji, text, language, pictureId: visual?.pictureId,
+        picture: visual?.picture, pilot: visual?.pilot, imageUrl: visual?.imageUrl,
+      }],
     }));
   },
 
-  removeLastToken: () => {
-    set((state) => ({
-      outputTokens: state.outputTokens.slice(0, -1),
-    }));
-  },
+  removeLastToken: () => set(({ outputTokens, draft, draftLanguage }) => {
+    const dropWord = (text: string) => text.replace(/\s*\S+\s*$/u, '');
+    if (draft.trim()) {
+      const rest = dropWord(draft);
+      return { draft: rest, draftLanguage: rest ? draftLanguage : undefined };
+    }
+    const last = outputTokens.at(-1);
+    const remaining = outputTokens.slice(0, -1);
+    if (last?.typed) {
+      const text = dropWord(last.text);
+      if (text) remaining.push({ ...last, text });
+    }
+    return { outputTokens: remaining, draft: '', draftLanguage: undefined };
+  }),
 
-  clearTokens: () => {
-    set({ outputTokens: [] });
-  },
+  clearTokens: () => set({ outputTokens: [], draft: '', draftLanguage: undefined }),
 
   seedDatabase: async () => {
-    await seedIfNeeded();
+    // Never expose default phrases while an edited tile or recording is loading.
+    await Promise.all([seedIfNeeded(), useSymbolOverridesStore.getState().loadFromDb()]);
+    await Promise.all([
+      get().loadSymbols(get().currentBoardId), get().loadQuickFires(),
+      get().loadCoreWords(), get().loadPronunciations(),
+    ]);
     set({ isSeeded: true });
-    get().loadSymbols('home');
-    get().loadQuickFires();
-    get().loadCoreWords();
-    get().loadPronunciations();
   },
 
   // Add symbol to ANY board (TDSnap: not just My Words)
   addSymbolToBoard: async (boardId, emoji, label, phrase, imageUrl, wordType, audioBlob, audioMime) => {
-    const count = await db.symbols.where('boardId').equals(boardId).count();
-    const symbol: DbSymbol = {
-      id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      boardId,
-      emoji,
-      label,
-      phrase: phrase || label,
-      color: cardColor(count + 2),
-      order: count,
-      isCategory: false,
-      imageUrl,
-      audioBlob,
-      audioMime,
-      wordType,
-    };
-    await db.symbols.add(symbol);
-    if (get().currentBoardId === boardId) {
-      get().loadSymbols(boardId);
-    }
+    await db.transaction('rw', db.boards, db.symbols, async () => {
+      const order = await nextOrder(boardId);
+      await db.symbols.add({
+        id: `user-${crypto.randomUUID()}`, boardId, emoji, label, phrase: phrase || label,
+        color: cardColor(order + 2), order, isCategory: false, imageUrl, audioBlob, audioMime, wordType,
+      });
+    });
+    if (get().currentBoardId === boardId) await get().loadSymbols(boardId);
   },
 
   addCustomSymbol: async (emoji, label, phrase, imageUrl) => {
@@ -261,34 +341,31 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   },
 
   // Board management
-  createBoard: async (name, emoji, parentId) => {
-    const id = `board-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const count = await db.boards.count();
-    const board: DbBoard = { id, name, emoji, parentId, order: count };
-    await db.boards.add(board);
+  createBoard: (name, emoji, parentId) =>
+    get().createCustomBoard(name, emoji, '#64B5F6', undefined, parentId ?? 'home'),
+
+  createCustomBoard: async (name, emoji, color, imageUrl, parentId = 'home') => {
+    const id = `board-${crypto.randomUUID()}`;
+    await db.transaction('rw', db.boards, db.symbols, async () => {
+      const last = await db.boards.orderBy('order').last();
+      const board = { id, name, emoji, parentId, order: (last?.order ?? -1) + 1 };
+      await db.boards.add(board);
+      await linkBoard(board, parentId, color, imageUrl);
+    });
+    if (get().currentBoardId === parentId) await get().loadSymbols(parentId);
     return id;
   },
 
-  createCustomBoard: async (name, emoji, color, imageUrl, parentId = 'home') => {
-    const newBoardId = await get().createBoard(name, emoji, parentId);
-    const symbolCount = await db.symbols.where('boardId').equals(parentId).count();
-    const categorySymbol: DbSymbol = {
-      id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      boardId: parentId,
-      emoji,
-      label: name,
-      phrase: name,
-      color,
-      imageUrl,
-      order: symbolCount,
-      isCategory: true,
-      targetBoardId: newBoardId,
-    };
-    await db.symbols.add(categorySymbol);
-    if (get().currentBoardId === parentId) {
-      get().loadSymbols(parentId);
-    }
-    return newBoardId;
+  restoreBoard: async (id) => {
+    await db.transaction('rw', db.boards, db.symbols, async () => {
+      const board = await db.boards.get(id);
+      if (!board || !id.startsWith('board-')) throw new Error('Board no longer available.');
+      const link = await db.symbols.filter(s => s.isCategory && s.targetBoardId === id).first();
+      if (link) return;
+      await db.boards.update(id, { parentId: 'home' });
+      await linkBoard(board, 'home', '#64B5F6');
+    });
+    if (get().currentBoardId === 'home') await get().loadSymbols('home');
   },
 
   deleteBoard: async (boardId) => {
@@ -300,22 +377,28 @@ export const useBoardStore = create<BoardState>((set, get) => ({
 
   // ── Phase 3: management actions ──
   updateCustomButton: async (id, updates) => {
-    const existing = await db.symbols.get(id);
-    if (!existing) return;
-    const moving = updates.boardId !== undefined && updates.boardId !== existing.boardId;
-    const patch: Partial<DbSymbol> = { ...updates };
-    if (patch.label !== undefined && patch.phrase === undefined) {
-      patch.phrase = updates.phrase ?? patch.label;
-    }
-    if (moving) {
-      const targetCount = await db.symbols.where('boardId').equals(updates.boardId!).count();
-      patch.order = targetCount;
-    }
-    await db.symbols.update(id, patch);
-    const cur = get().currentBoardId;
-    if (cur === existing.boardId || (moving && cur === updates.boardId)) {
-      get().loadSymbols(cur);
-    }
+    await db.transaction('rw', db.boards, db.symbols, async () => {
+      const existing = await db.symbols.get(id);
+      if (!existing || existing.isCategory || !id.startsWith('user-')) throw new Error('Choose a custom word.');
+      const patch: Partial<DbSymbol> = { ...updates };
+      if (patch.label !== undefined && patch.phrase === undefined) patch.phrase = patch.label;
+      if (patch.boardId !== undefined && patch.boardId !== existing.boardId) {
+        patch.order = await nextOrder(patch.boardId);
+        // Keep the following tile at its learned position, even on older boards
+        // whose order values were sparse or repeated before this edit.
+        const source = await db.symbols.where('boardId').equals(existing.boardId).sortBy('order');
+        const next = source[source.findIndex(s => s.id === id) + 1];
+        if (next) {
+          const emptyBefore = [
+            ...(existing.emptyBefore ?? []), personalTileHeights.get(id) ?? 0, ...(next.emptyBefore ?? []),
+          ];
+          await db.symbols.update(next.id, { emptyBefore });
+        }
+        patch.emptyBefore = undefined;
+      }
+      await db.symbols.update(id, patch);
+    });
+    await get().loadSymbols(get().currentBoardId);
   },
 
   updateCustomBoardMeta: async (boardId, updates) => {
@@ -336,8 +419,12 @@ export const useBoardStore = create<BoardState>((set, get) => ({
         if (Object.keys(symPatch).length)   await db.symbols.update(categorySym.id, symPatch);
       }
     });
-    const cur = get().currentBoardId;
-    if (cur === 'home' || cur === boardId) get().loadSymbols(cur);
+    set(state => ({
+      navStack: state.navStack.map(step => step.boardId === boardId ? {
+        ...step, category: { ...step.category, label: updates.name ?? step.category.label, emoji: updates.emoji ?? step.category.emoji },
+      } : step),
+    }));
+    await get().loadSymbols(get().currentBoardId);
   },
 
   deleteCustomBoardCascade: async (boardId) => {
@@ -362,7 +449,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   deleteCustomBoardMoveContents: async (boardId, moveToBoardId) => {
     await db.transaction('rw', db.boards, db.symbols, async () => {
       const symsInBoard = await db.symbols.where('boardId').equals(boardId).toArray();
-      const targetCount = await db.symbols.where('boardId').equals(moveToBoardId).count();
+      const targetCount = await nextOrder(moveToBoardId);
       // Move each symbol to the target board, appending after existing items.
       for (let i = 0; i < symsInBoard.length; i++) {
         await db.symbols.update(symsInBoard[i].id, { boardId: moveToBoardId, order: targetCount + i });
@@ -384,9 +471,10 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   duplicateCustomButton: async (id) => {
     const src = await db.symbols.get(id);
     if (!src) return;
-    const count = await db.symbols.where('boardId').equals(src.boardId).count();
+    const count = await nextOrder(src.boardId);
     const copy: DbSymbol = {
       ...src,
+      emptyBefore: undefined,
       id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       label: `${src.label} (copy)`,
       order: count,
@@ -395,49 +483,28 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     if (get().currentBoardId === src.boardId) get().loadSymbols(src.boardId);
   },
 
-  reorderSymbolsInBoard: async (boardId, customIdsInOrder) => {
-    // Find the highest order among non-custom symbols on this board so custom
-    // items get renumbered into a contiguous block above them. Built-in
-    // positions are never touched.
-    const all = await db.symbols.where('boardId').equals(boardId).toArray();
-    const builtinMaxOrder = all
-      .filter((s) => !s.id.startsWith('user-'))
-      .reduce((max, s) => Math.max(max, s.order), -1);
-    await db.transaction('rw', db.symbols, async () => {
-      for (let i = 0; i < customIdsInOrder.length; i++) {
-        await db.symbols.update(customIdsInOrder[i], { order: builtinMaxOrder + 1 + i });
+  reorderSymbolsInBoard: async (boardId, ids) => {
+    // Reuse only the selected slots so reordering words leaves boards in place
+    // and reordering boards leaves words in place.
+    await db.transaction('rw', db.boards, db.symbols, async () => {
+      const selected = new Set(ids);
+      const slots = (await db.symbols.where('boardId').equals(boardId).sortBy('order'))
+        .filter(s => s.id.startsWith('user-') && selected.has(s.id));
+      if (slots.length !== ids.length) throw new Error('The board has changed. Try again.');
+      for (const [i, id] of ids.entries()) {
+        const { order, emptyBefore } = slots[i];
+        await db.symbols.update(id, { order, emptyBefore });
+        const target = slots.find(s => s.id === id)?.targetBoardId;
+        if (target?.startsWith('board-')) await db.boards.update(target, { order });
       }
     });
-    if (get().currentBoardId === boardId) get().loadSymbols(boardId);
+    if (get().currentBoardId === boardId) await get().loadSymbols(boardId);
   },
 
-  reorderCustomBoardsOnHome: async (customCategorySymbolIdsInOrder) => {
-    const allHome = await db.symbols.where('boardId').equals('home').toArray();
-    const builtinMaxOrder = allHome
-      .filter((s) => !s.id.startsWith('user-'))
-      .reduce((max, s) => Math.max(max, s.order), -1);
-    await db.transaction('rw', db.boards, db.symbols, async () => {
-      for (let i = 0; i < customCategorySymbolIdsInOrder.length; i++) {
-        const symId = customCategorySymbolIdsInOrder[i];
-        const sym = await db.symbols.get(symId);
-        if (!sym) continue;
-        const newOrder = builtinMaxOrder + 1 + i;
-        await db.symbols.update(symId, { order: newOrder });
-        if (sym.targetBoardId) {
-          await db.boards.update(sym.targetBoardId, { order: newOrder });
-        }
-      }
-    });
-    if (get().currentBoardId === 'home') get().loadSymbols('home');
-  },
+  reorderCustomBoardsOnHome: ids => get().reorderSymbolsInBoard('home', ids),
 
   // Move symbol between boards
-  moveSymbolToBoard: async (symbolId, targetBoardId) => {
-    const count = await db.symbols.where('boardId').equals(targetBoardId).count();
-    await db.symbols.update(symbolId, { boardId: targetBoardId, order: count });
-    // Reload current board to remove the moved symbol
-    get().loadSymbols(get().currentBoardId);
-  },
+  moveSymbolToBoard: (id, boardId) => get().updateCustomButton(id, { boardId }),
 
   // Get all boards for picker
   getAllBoards: async () => {
@@ -447,9 +514,11 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   // Vocab filter
   toggleSymbolHidden: async (id) => {
     const sym = await db.symbols.get(id);
-    if (sym) {
+    if (sym && !sym.isCategory) {
       await db.symbols.update(id, { hidden: !sym.hidden });
-      get().loadSymbols(get().currentBoardId);
+      if (sym.boardId === 'quickfires') await get().loadQuickFires();
+      if (sym.boardId === 'corewords') await get().loadCoreWords();
+      if (sym.boardId === get().currentBoardId) await get().loadSymbols(sym.boardId);
     }
   },
 
@@ -463,35 +532,38 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   },
 
   // Sort
-  sortBoardAlphabetically: async (boardId) => {
-    const symbols = await db.symbols.where('boardId').equals(boardId).sortBy('label');
+  sortBoardAlphabetically: async (boardId, language) => {
+    const collator = new Intl.Collator(language, { sensitivity: 'base', numeric: true });
     await db.transaction('rw', db.symbols, async () => {
-      for (let i = 0; i < symbols.length; i++) {
-        await db.symbols.update(symbols[i].id, { order: i });
+      const rows = await db.symbols.where('boardId').equals(boardId).sortBy('order');
+      const visible = applyOverrides(rows).filter(row => !row.hidden)
+        .map(row => ({ id: row.id, caption: displaySymbol(row, language).label }))
+        .sort((a, b) => collator.compare(a.caption, b.caption));
+      // Vacancies and hidden buttons keep their slots. Never persist the
+      // translated projection or overwrite a caregiver's separate override.
+      let index = 0;
+      for (const [order, slot] of rows.entries()) {
+        const id = slot.hidden ? slot.id : visible[index++].id;
+        await db.symbols.update(id, { order, emptyBefore: slot.emptyBefore });
       }
     });
-    if (get().currentBoardId === boardId) {
-      get().loadSymbols(boardId);
-    }
+    if (get().currentBoardId === boardId) await get().loadSymbols(boardId);
   },
 
   // Search
-  searchSymbols: async (query) => {
-    if (!query.trim()) {
-      set({ searchResults: [], searchQuery: '' });
-      return;
-    }
-    const q = query.toLowerCase();
-    const raw = await db.symbols.toArray();
-    const merged = applyOverrides(raw);
-    const results = merged.filter((s) =>
-      s.label.toLowerCase().includes(q) ||
-      s.phrase.toLowerCase().includes(q)
-    ).slice(0, 50);
-    set({ searchResults: results, searchQuery: query });
+  searchSymbols: async (query, language) => {
+    const generation = ++searchGeneration;
+    if (!query.trim()) return get().clearSearch();
+    const [raw, boards] = await Promise.all([db.symbols.toArray(), db.boards.toArray()]);
+    if (generation !== searchGeneration) return;
+    set({
+      searchQuery: query, searchResults: rankedMatches(applyOverrides(raw), query, language),
+      searchBoards: new Map(boards.map(b => [b.id, b.name])),
+    });
   },
 
   clearSearch: () => {
+    searchGeneration++;
     set({ searchResults: [], searchQuery: '' });
   },
 
@@ -526,8 +598,9 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     // Then apply custom user pronunciations (which can override built-in rules)
     const { pronunciations } = get();
     for (const [word, phonetic] of pronunciations) {
-      const regex = new RegExp(`\\b${word}\\b`, 'gi');
-      result = result.replace(regex, phonetic);
+      const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'giu');
+      result = result.replace(regex, () => phonetic);
     }
     return result;
   },

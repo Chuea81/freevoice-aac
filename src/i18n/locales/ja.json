@@ -1,5 +1,19 @@
 {
+  "boardTheme": {
+    "title": "ボードの外観",
+    "classic": "クラシック",
+    "ocean": "オーシャン",
+    "hint": "ボードの外観を選びます。言葉、画像、音声は変わりません。",
+    "error": "保存できませんでした。以前の外観のままです。もう一度選択してください。"
+  },
+  "previewPhrase": "公園に行きたいです。",
   "speech": {
+    "playbackFailed": "音声を再生できませんでした。",
+    "retryPlayback": "もう一度試す",
+    "showMessage": "メッセージを表示",
+    "messageDialog": "大きな文字のメッセージ",
+    "closeMessage": "メッセージを閉じる",
+    "dismissFailure": "音声の通知を閉じる",
     "speak": "話す",
     "undo": "元に戻す",
     "clear": "クリア",

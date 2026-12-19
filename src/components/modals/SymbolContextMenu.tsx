@@ -32,6 +32,7 @@ export function SymbolContextMenu({ open, label, isCategory, onEdit, onMove, onD
             {t('contextMenu.addInside', '➕ Add symbol inside')}
           </button>
         )}
+        {!isCategory && <>
         <button className="context-menu-btn edit" onClick={onEdit}>
           {t('contextMenu.edit', '✏️ Edit')}
         </button>
@@ -41,6 +42,7 @@ export function SymbolContextMenu({ open, label, isCategory, onEdit, onMove, onD
         <button className="context-menu-btn delete" onClick={onDelete}>
           {t('contextMenu.delete', '🗑️ Delete')}
         </button>
+        </>}
         <button className="context-menu-btn cancel-btn" onClick={onClose}>
           {t('contextMenu.cancel', 'Cancel')}
         </button>

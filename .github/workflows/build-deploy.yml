@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   build:
+    timeout-minutes: 25
     runs-on: ubuntu-latest
 
     steps:
@@ -30,7 +31,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
 
       - name: Install dependencies
@@ -39,8 +40,19 @@ jobs:
           ONNXRUNTIME_NODE_INSTALL_CUDA: skip
         run: npm ci
 
-      - name: Build web app
-        run: npm run build
+      - name: Install Chromium for board interaction tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Review the production app and record AAC evidence
+        run: npm run review:aac
+
+      - name: Save the review record separately from the website
+        uses: actions/upload-artifact@v4
+        with:
+          name: aac-review
+          path: review-results/*.md
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -52,6 +64,7 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     permissions:

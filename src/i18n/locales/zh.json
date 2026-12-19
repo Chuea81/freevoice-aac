@@ -1,5 +1,19 @@
 {
+  "boardTheme": {
+    "title": "沟通板外观",
+    "classic": "经典",
+    "ocean": "海洋",
+    "hint": "选择沟通板的外观。词语、图片和语音保持不变。",
+    "error": "无法保存，仍在使用之前的外观。请重新选择以重试。"
+  },
+  "previewPhrase": "我想去公园。",
   "speech": {
+    "playbackFailed": "无法播放声音。",
+    "retryPlayback": "重试",
+    "showMessage": "显示消息",
+    "messageDialog": "大字消息",
+    "closeMessage": "关闭消息",
+    "dismissFailure": "关闭声音提示",
     "speak": "说话",
     "undo": "撤销",
     "clear": "清除",

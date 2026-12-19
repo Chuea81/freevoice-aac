@@ -7,6 +7,7 @@ export interface RecordedAudio {
 
 interface Props {
   value: RecordedAudio | null;
+  onVerified: (clip: RecordedAudio | null) => void;
   onChange: (next: RecordedAudio | null) => void;
 }
 
@@ -14,9 +15,9 @@ const MAX_RECORD_MS = 10000;
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 const ACCEPTED_AUDIO = 'audio/mpeg,audio/mp3,audio/wav,audio/wave,audio/x-wav,audio/mp4,audio/m4a,audio/x-m4a,audio/ogg,audio/webm,audio/*';
 
-type Status = 'idle' | 'recording' | 'denied' | 'error';
+type Status = 'idle' | 'starting' | 'recording' | 'checking' | 'error';
 
-export function VoiceRecorder({ value, onChange }: Props) {
+export function VoiceRecorder({ value, onChange, onVerified }: Props) {
   const [status, setStatus] = useState<Status>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -24,8 +25,14 @@ export function VoiceRecorder({ value, onChange }: Props) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (errorMsg) errorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [errorMsg]);
+
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const generation = useRef(0);
+  const stopRequested = useRef(false);
   const streamRef = useRef<MediaStream | null>(null);
   const stopTimerRef = useRef<number | null>(null);
   const tickTimerRef = useRef<number | null>(null);
@@ -40,120 +47,163 @@ export function VoiceRecorder({ value, onChange }: Props) {
     && !!navigator.mediaDevices
     && typeof navigator.mediaDevices.getUserMedia === 'function';
 
-  // Build/refresh the preview URL whenever the audio value changes. Probes
-  // duration via a hidden Audio element so the UI can show "2.3 seconds".
-  useEffect(() => {
-    if (!value) {
-      setPreviewUrl((cur) => { if (cur) URL.revokeObjectURL(cur); return null; });
-      setDuration(null);
-      setIsPlaying(false);
-      return;
-    }
-    const blob = new Blob([value.audioBlob], { type: value.audioMime || 'audio/webm' });
-    const url = URL.createObjectURL(blob);
-    setPreviewUrl(url);
-    const probe = new Audio(url);
-    probe.onloadedmetadata = () => {
-      // Some encoders report Infinity until we seek; clamp here for sanity.
-      const d = isFinite(probe.duration) ? probe.duration : 0;
-      setDuration(d > 0 ? d : null);
-    };
-    return () => { URL.revokeObjectURL(url); };
-  }, [value]);
-
-  // Stop and clean up everything on unmount so a recording-in-progress
-  // doesn't survive a closed modal.
-  useEffect(() => () => {
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      recorderRef.current.stop();
-    }
-    streamRef.current?.getTracks().forEach((t) => t.stop());
+  const releaseMicrophone = useCallback(() => {
     if (stopTimerRef.current) window.clearTimeout(stopTimerRef.current);
     if (tickTimerRef.current) window.clearInterval(tickTimerRef.current);
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    streamRef.current?.getTracks().forEach(t => t.stop());
+    streamRef.current = null;
+  }, []);
+
+  // Late permission prompts, reads and recorder events must not update another tile.
+  useEffect(() => () => {
+    generation.current++;
+    releaseMicrophone();
     audioRef.current?.pause();
-    audioRef.current = null;
-  }, []);
+    onVerified(null);
+  }, [onVerified, releaseMicrophone]);
 
-  const stopRecording = useCallback(() => {
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      recorderRef.current.stop();
-    }
-    if (tickTimerRef.current) { window.clearInterval(tickTimerRef.current); tickTimerRef.current = null; }
-    if (stopTimerRef.current) { window.clearTimeout(stopTimerRef.current); stopTimerRef.current = null; }
-    setStatus('idle');
-  }, []);
+  const fail = useCallback((message: string) => {
+    generation.current++;
+    releaseMicrophone();
+    onVerified(null);
+    setStatus('error');
+    setErrorMsg(message);
+  }, [onVerified, releaseMicrophone]);
 
-  const startRecording = useCallback(async () => {
-    if (!recordSupported) return;
+  // Probe the actual bytes via the same browser decoder used for playback.
+  // MediaRecorder WebM may have an infinite duration despite playable samples.
+  useEffect(() => {
+    onVerified(null);
+    setDuration(null);
+    setPreviewUrl(null);
+    if (!value) return;
+    setStatus('checking');
+    const url = URL.createObjectURL(new Blob([value.audioBlob], { type: value.audioMime }));
+    const probe = new Audio();
+    const attempt = generation.current;
+    const invalid = () => {
+      if (attempt === generation.current) fail('This clip cannot be played. Record again or upload another file.');
+    };
+    const timer = window.setTimeout(invalid, 10000);
+    probe.onerror = invalid;
+    probe.oncanplay = () => {
+      if (attempt !== generation.current) return;
+      window.clearTimeout(timer);
+      if (!(probe.duration > 0)) return invalid();
+      if (Number.isFinite(probe.duration)) setDuration(probe.duration);
+      setPreviewUrl(url);
+      setStatus('idle');
+      onVerified(value);
+    };
+    probe.preload = 'auto';
+    probe.src = url;
+    return () => {
+      window.clearTimeout(timer);
+      probe.onerror = probe.oncanplay = null;
+      probe.removeAttribute('src');
+      probe.load();
+      URL.revokeObjectURL(url);
+    };
+  }, [value, fail, onVerified]);
+
+  const beginAttempt = () => {
+    audioRef.current?.pause();
+    setIsPlaying(false);
     setErrorMsg(null);
+    onVerified(null);
+    return ++generation.current;
+  };
+
+  const readClip = async (blob: Blob, attempt: number) => {
+    if (!blob.size) return fail('The recording was empty. Please try again.');
+    if (blob.size > MAX_UPLOAD_BYTES) return fail('Audio is too large. Choose a clip under 2 MB.');
+    setStatus('checking');
+    try {
+      const audioBlob = await blob.arrayBuffer();
+      if (generation.current === attempt) onChange({ audioBlob, audioMime: blob.type });
+    } catch {
+      if (generation.current === attempt) fail('Could not read this recording.');
+    }
+  };
+
+  const stopRecording = () => {
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state === 'inactive') return;
+    stopRequested.current = true;
+    setStatus('checking');
+    recorder.stop();
+  };
+
+  const startRecording = async () => {
+    if (!recordSupported) return;
+    const attempt = beginAttempt();
+    setStatus('starting');
+    stopRequested.current = false;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (attempt !== generation.current) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
       streamRef.current = stream;
       const recorder = new MediaRecorder(stream);
       recorderRef.current = recorder;
-      chunksRef.current = [];
-      recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunksRef.current.push(e.data); };
-      recorder.onstop = async () => {
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-        const buffer = await blob.arrayBuffer();
-        onChange({ audioBlob: buffer, audioMime: blob.type });
-        streamRef.current?.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
+      const chunks: Blob[] = [];
+      const interrupted = () => {
+        if (attempt === generation.current) fail('Recording was interrupted. Please try again.');
+      };
+      stream.getAudioTracks().forEach(track => track.addEventListener('ended', interrupted, { once: true }));
+      recorder.onerror = interrupted;
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = () => {
+        if (attempt !== generation.current) return;
+        if (!stopRequested.current) return interrupted();
+        releaseMicrophone();
+        void readClip(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), attempt);
       };
       recorder.start();
       setStatus('recording');
       const startTs = Date.now();
       setElapsedMs(0);
-      tickTimerRef.current = window.setInterval(() => {
-        setElapsedMs(Date.now() - startTs);
-      }, 100);
-      stopTimerRef.current = window.setTimeout(() => stopRecording(), MAX_RECORD_MS);
+      tickTimerRef.current = window.setInterval(() => setElapsedMs(Date.now() - startTs), 100);
+      stopTimerRef.current = window.setTimeout(stopRecording, MAX_RECORD_MS);
     } catch (err) {
-      const name = (err as Error).name;
-      const isPermission = name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError';
-      setStatus(isPermission ? 'denied' : 'error');
-      setErrorMsg(isPermission
-        ? 'Microphone access is needed to record. Please allow microphone access in your browser settings.'
-        : `Could not start recording${name ? ` (${name})` : ''}.`);
+      if (attempt !== generation.current) return;
+      const denied = ['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes((err as Error).name);
+      fail(denied ? 'Allow microphone access in your browser settings or upload a clip.' : 'Could not start recording.');
     }
-  }, [recordSupported, onChange, stopRecording]);
+  };
 
-  const handleUpload = useCallback(async (file: File | null) => {
+  const handleUpload = (file?: File) => {
     if (!file) return;
-    setErrorMsg(null);
-    if (!file.type.startsWith('audio/')) {
-      setErrorMsg('Please choose an audio file (MP3, WAV, M4A, OGG, or WEBM).');
-      return;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setErrorMsg(`Audio is too large (${(file.size / 1024 / 1024).toFixed(1)} MB). Max 2 MB.`);
-      return;
-    }
-    const buffer = await file.arrayBuffer();
-    onChange({ audioBlob: buffer, audioMime: file.type || 'audio/webm' });
-  }, [onChange]);
+    const attempt = beginAttempt();
+    if (!file.type.startsWith('audio/')) return fail('Please choose an audio file.');
+    void readClip(file, attempt);
+  };
 
-  const handlePlayToggle = useCallback(() => {
+  const handlePlayToggle = () => {
     if (!previewUrl) return;
     if (isPlaying) {
       audioRef.current?.pause();
-      audioRef.current = null;
       setIsPlaying(false);
       return;
     }
+    const attempt = generation.current;
     const audio = new Audio(previewUrl);
     audioRef.current = audio;
-    audio.onended = () => { setIsPlaying(false); audioRef.current = null; };
-    audio.onerror = () => { setIsPlaying(false); audioRef.current = null; };
-    audio.play().then(() => setIsPlaying(true)).catch(() => { /* ignore */ });
-  }, [previewUrl, isPlaying]);
+    audio.onended = () => setIsPlaying(false);
+    setIsPlaying(true);
+    audio.play().catch(() => {
+      if (generation.current === attempt) fail('This clip could not play. Try recording again.');
+    });
+  };
 
-  const handleDelete = useCallback(() => {
-    audioRef.current?.pause();
-    audioRef.current = null;
-    setIsPlaying(false);
-    onChange(null);
-  }, [onChange]);
+  if (status === 'starting' || status === 'checking') {
+    return <p role="status">{status === 'starting' ? 'Waiting for microphone…' : 'Checking recording…'}</p>;
+  }
 
   // ── Recording in progress ──
   if (status === 'recording') {
@@ -186,7 +236,7 @@ export function VoiceRecorder({ value, onChange }: Props) {
   }
 
   // ── Has a recording ──
-  if (value) {
+  if (value && previewUrl && !errorMsg) {
     return (
       <div className="voice-recorder">
         <div className="voice-rec-saved">
@@ -203,7 +253,7 @@ export function VoiceRecorder({ value, onChange }: Props) {
             <button
               type="button"
               className="voice-rec-action voice-rec-redo"
-              onClick={() => { handleDelete(); window.setTimeout(() => startRecording(), 50); }}
+              onClick={startRecording}
               aria-label="Re-record"
             >
               🔄 <span>Re-record</span>
@@ -212,14 +262,14 @@ export function VoiceRecorder({ value, onChange }: Props) {
           <button
             type="button"
             className="voice-rec-action voice-rec-delete"
-            onClick={handleDelete}
+            onClick={() => { beginAttempt(); onChange(null); }}
             aria-label="Delete recording"
           >
             🗑 <span>Delete</span>
           </button>
         </div>
         <p className="voice-rec-meta">
-          {duration ? `Saved · ${duration.toFixed(1)} seconds` : 'Saved recording'}
+          {duration ? `Ready · ${duration.toFixed(1)} seconds` : 'Ready to save'}
         </p>
       </div>
     );
@@ -253,7 +303,7 @@ export function VoiceRecorder({ value, onChange }: Props) {
           type="file"
           accept={ACCEPTED_AUDIO}
           hidden
-          onChange={(e) => handleUpload(e.target.files?.[0] ?? null)}
+          onChange={(e) => { handleUpload(e.target.files?.[0]); e.target.value = ''; }}
         />
       </div>
       <p className="voice-rec-hint">
@@ -261,15 +311,8 @@ export function VoiceRecorder({ value, onChange }: Props) {
           ? 'Tap Record to capture up to 10 seconds, or upload an audio file (MP3/WAV/M4A/OGG/WEBM, max 2 MB).'
           : 'Recording isn\'t supported on this browser — upload an audio file instead (MP3/WAV/M4A/OGG/WEBM, max 2 MB).'}
       </p>
-      {status === 'denied' && errorMsg && (
-        <p className="voice-rec-error">🎙 {errorMsg}</p>
-      )}
-      {status === 'error' && errorMsg && (
-        <p className="voice-rec-error">{errorMsg}</p>
-      )}
-      {errorMsg && status === 'idle' && (
-        <p className="voice-rec-error">{errorMsg}</p>
-      )}
+      {errorMsg && <p ref={errorRef} className="voice-rec-error" role="alert">{errorMsg}</p>}
+      <p className="voice-rec-hint">To save, add a playable clip or choose Use TTS Voice.</p>
     </div>
   );
 }

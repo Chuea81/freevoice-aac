@@ -1,4 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
+import { liveQuery } from 'dexie';
+import { useModalA11y } from '../../hooks/useModalA11y';
+import { VocabularyManager } from './VocabularyManager';
 import { useBoardStore } from '../../store/boardStore';
 import { useSymbolOverridesStore } from '../../store/symbolOverridesStore';
 import { db, type Board as DbBoard, type Symbol as DbSymbol } from '../../db';
@@ -28,7 +31,7 @@ interface EditListItem {
 
 export function CustomContentManager() {
   const [tab, setTab] = useState<Tab>('buttons');
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [symbols, setSymbols] = useState<DbSymbol[]>([]);
   const [buttons, setButtons] = useState<ButtonListItem[]>([]);
   const [boards, setBoards] = useState<BoardListItem[]>([]);
   const [edits, setEdits] = useState<EditListItem[]>([]);
@@ -42,6 +45,9 @@ export function CustomContentManager() {
   const [boardDeleteMode, setBoardDeleteMode] = useState<'cascade' | 'move'>('cascade');
   const [boardDeleteMoveTarget, setBoardDeleteMoveTarget] = useState<string>('home');
 
+  const buttonDialog = useModalA11y(!!deleteButtonTarget, () => setDeleteButtonTarget(null));
+  const boardDialog = useModalA11y(!!deleteBoardTarget, () => setDeleteBoardTarget(null));
+
   const deleteCustomSymbol = useBoardStore((s) => s.deleteCustomSymbol);
   const duplicateCustomButton = useBoardStore((s) => s.duplicateCustomButton);
   const deleteCustomBoardCascade = useBoardStore((s) => s.deleteCustomBoardCascade);
@@ -53,22 +59,18 @@ export function CustomContentManager() {
   const loadSymbols = useBoardStore((s) => s.loadSymbols);
   const currentBoardId = useBoardStore((s) => s.currentBoardId);
 
-  const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
-
-  // Load custom buttons + boards on mount and after every mutation.
+  // Track writes from the separate Settings board creator as well as these tabs.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const allSyms = await db.symbols.toArray();
-      const allBrds = await db.boards.orderBy('order').toArray();
-      if (cancelled) return;
-
+    const subscription = liveQuery(() => Promise.all([
+      db.symbols.toArray(), db.boards.orderBy('order').toArray(),
+    ])).subscribe(([allSyms, allBrds]) => {
+      setSymbols(allSyms);
       const boardById = new Map(allBrds.map((b) => [b.id, b]));
 
       // Custom buttons = user-* symbols that AREN'T category-tile symbols
       // pointing at a custom board (those represent boards, not buttons).
       const customSyms = allSyms.filter((s) => s.id.startsWith('user-'));
-      const buttonSyms = customSyms.filter((s) => !(s.isCategory && s.targetBoardId && s.targetBoardId.startsWith('board-')));
+      const buttonSyms = customSyms.filter(s => !s.isCategory);
       const buttonItems: ButtonListItem[] = buttonSyms
         .sort((a, b) => {
           const ab = boardById.get(a.boardId)?.name ?? '';
@@ -117,9 +119,9 @@ export function CustomContentManager() {
       setBoards(boardItems);
       setEdits(editedItems);
       setAllBoards(allBrds);
-    })();
-    return () => { cancelled = true; };
-  }, [refreshKey, overridesMap]);
+    });
+    return () => subscription.unsubscribe();
+  }, [overridesMap]);
 
   // Move a custom button up/down within its board (only swaps with other
   // custom items on the same board so built-in positions stay fixed).
@@ -135,38 +137,36 @@ export function CustomContentManager() {
     const newOrder = [...sameBoardCustoms];
     [newOrder[idx], newOrder[target]] = [newOrder[target], newOrder[idx]];
     await reorderSymbolsInBoard(sym.boardId, newOrder.map((s) => s.id));
-    refresh();
-  }, [buttons, reorderSymbolsInBoard, refresh]);
+  }, [buttons, reorderSymbolsInBoard]);
 
   const moveBoard = useCallback(async (item: BoardListItem, direction: -1 | 1) => {
-    const idx = boards.findIndex((b) => b.board.id === item.board.id);
+    const siblings = boards.filter(b => b.categorySymbol.boardId === item.categorySymbol.boardId);
+    const idx = siblings.findIndex((b) => b.board.id === item.board.id);
     if (idx < 0) return;
     const target = idx + direction;
-    if (target < 0 || target >= boards.length) return;
-    const newOrder = [...boards];
+    if (target < 0 || target >= siblings.length) return;
+    const newOrder = [...siblings];
     [newOrder[idx], newOrder[target]] = [newOrder[target], newOrder[idx]];
-    await reorderCustomBoardsOnHome(newOrder.map((b) => b.categorySymbol.id));
-    refresh();
-  }, [boards, reorderCustomBoardsOnHome, refresh]);
+    const ids = newOrder.map(b => b.categorySymbol.id);
+    if (item.categorySymbol.boardId === 'home') await reorderCustomBoardsOnHome(ids);
+    else await reorderSymbolsInBoard(item.categorySymbol.boardId, ids);
+  }, [boards, reorderCustomBoardsOnHome, reorderSymbolsInBoard]);
 
   const handleDeleteButton = useCallback(async () => {
     if (!deleteButtonTarget) return;
     await deleteCustomSymbol(deleteButtonTarget.id);
     setDeleteButtonTarget(null);
-    refresh();
-  }, [deleteButtonTarget, deleteCustomSymbol, refresh]);
+  }, [deleteButtonTarget, deleteCustomSymbol]);
 
   const handleDuplicate = useCallback(async (sym: DbSymbol) => {
     await duplicateCustomButton(sym.id);
-    refresh();
-  }, [duplicateCustomButton, refresh]);
+  }, [duplicateCustomButton]);
 
   const handleResetEdit = useCallback(async (item: EditListItem) => {
     if (!confirm(`Reset "${item.edited.label}" back to its built-in defaults? Any image, name, phrase, and recording you set will be removed.`)) return;
     await deleteOverride(item.original.id);
     await loadSymbols(currentBoardId);
-    refresh();
-  }, [deleteOverride, loadSymbols, currentBoardId, refresh]);
+  }, [deleteOverride, loadSymbols, currentBoardId]);
 
   const handleDeleteBoard = useCallback(async () => {
     if (!deleteBoardTarget) return;
@@ -176,8 +176,7 @@ export function CustomContentManager() {
       await deleteCustomBoardMoveContents(deleteBoardTarget.board.id, boardDeleteMoveTarget);
     }
     setDeleteBoardTarget(null);
-    refresh();
-  }, [deleteBoardTarget, boardDeleteMode, boardDeleteMoveTarget, deleteCustomBoardCascade, deleteCustomBoardMoveContents, refresh]);
+  }, [deleteBoardTarget, boardDeleteMode, boardDeleteMoveTarget, deleteCustomBoardCascade, deleteCustomBoardMoveContents]);
 
   // Boards a user can move contents INTO when deleting a custom board:
   // exclude system bar boards and the board being deleted itself.
@@ -213,7 +212,7 @@ export function CustomContentManager() {
           onClick={() => setTab('boards')}
         >
           My Boards
-          <span className="ccm-tab-count">{boards.length}</span>
+          <span className="ccm-tab-count">{allBoards.filter(b => b.id.startsWith('board-')).length}</span>
         </button>
         <button
           type="button"
@@ -256,11 +255,11 @@ export function CustomContentManager() {
                     <div className="ccm-row-meta">in {b.boardName}</div>
                   </div>
                   <div className="ccm-row-actions">
-                    <button type="button" className="ccm-action" disabled={!canUp} aria-label="Move up" onClick={() => moveButton(b.symbol, -1)}>↑</button>
-                    <button type="button" className="ccm-action" disabled={!canDown} aria-label="Move down" onClick={() => moveButton(b.symbol, 1)}>↓</button>
-                    <button type="button" className="ccm-action" aria-label="Edit" title="Edit" onClick={() => setEditButton(b.symbol)}>✏️</button>
-                    <button type="button" className="ccm-action" aria-label="Duplicate" title="Duplicate" onClick={() => handleDuplicate(b.symbol)}>📋</button>
-                    <button type="button" className="ccm-action ccm-action-delete" aria-label="Delete" title="Delete" onClick={() => setDeleteButtonTarget(b.symbol)}>🗑️</button>
+                    <button type="button" className="ccm-action" disabled={!canUp} aria-label={'Move up · ' + b.symbol.label + ' · ' + b.boardName} onClick={() => moveButton(b.symbol, -1)}>↑</button>
+                    <button type="button" className="ccm-action" disabled={!canDown} aria-label={'Move down · ' + b.symbol.label + ' · ' + b.boardName} onClick={() => moveButton(b.symbol, 1)}>↓</button>
+                    <button type="button" className="ccm-action" aria-label={'Edit · ' + b.symbol.label + ' · ' + b.boardName} title="Edit" onClick={() => setEditButton(b.symbol)}>✏️</button>
+                    <button type="button" className="ccm-action" aria-label={'Duplicate · ' + b.symbol.label + ' · ' + b.boardName} title="Duplicate" onClick={() => handleDuplicate(b.symbol)}>📋</button>
+                    <button type="button" className="ccm-action ccm-action-delete" aria-label={'Delete · ' + b.symbol.label + ' · ' + b.boardName} title="Delete" onClick={() => setDeleteButtonTarget(b.symbol)}>🗑️</button>
                   </div>
                 </div>
               );
@@ -271,12 +270,14 @@ export function CustomContentManager() {
 
       {tab === 'boards' && (
         <div className="ccm-list" role="list">
-          {boards.length === 0 ? (
-            <div className="ccm-empty">No custom boards yet. Open Home and tap the purple + Create Board tile.</div>
+          {boards.length === 0 && !allBoards.some(b => b.id.startsWith('board-')) ? (
+            <div className="ccm-empty">No custom boards yet. Use Create Board on Home.</div>
           ) : (
-            boards.map((b, i) => {
+            boards.map((b) => {
+              const siblings = boards.filter(other => other.categorySymbol.boardId === b.categorySymbol.boardId);
+              const i = siblings.indexOf(b);
               const canUp = i > 0;
-              const canDown = i < boards.length - 1;
+              const canDown = i < siblings.length - 1;
               return (
                 <div key={b.board.id} className="ccm-row" role="listitem">
                   <div
@@ -299,13 +300,13 @@ export function CustomContentManager() {
                     </div>
                   </div>
                   <div className="ccm-row-actions">
-                    <button type="button" className="ccm-action" disabled={!canUp} aria-label="Move up" onClick={() => moveBoard(b, -1)}>↑</button>
-                    <button type="button" className="ccm-action" disabled={!canDown} aria-label="Move down" onClick={() => moveBoard(b, 1)}>↓</button>
-                    <button type="button" className="ccm-action" aria-label="Edit" title="Edit" onClick={() => setEditBoard({ board: b.board, categorySymbol: b.categorySymbol })}>✏️</button>
+                    <button type="button" className="ccm-action" disabled={!canUp} aria-label={'Move up · ' + b.board.name} onClick={() => moveBoard(b, -1)}>↑</button>
+                    <button type="button" className="ccm-action" disabled={!canDown} aria-label={'Move down · ' + b.board.name} onClick={() => moveBoard(b, 1)}>↓</button>
+                    <button type="button" className="ccm-action" aria-label={'Edit · ' + b.board.name} title="Edit" onClick={() => setEditBoard({ board: b.board, categorySymbol: b.categorySymbol })}>✏️</button>
                     <button
                       type="button"
                       className="ccm-action ccm-action-delete"
-                      aria-label="Delete"
+                      aria-label={'Delete · ' + b.board.name}
                       title="Delete"
                       onClick={() => {
                         setDeleteBoardTarget(b);
@@ -351,11 +352,11 @@ export function CustomContentManager() {
                     <div className="ccm-row-meta">in {item.boardName}</div>
                   </div>
                   <div className="ccm-row-actions">
-                    <button type="button" className="ccm-action" aria-label="Edit" title="Edit" onClick={() => setEditButton(item.edited)}>✏️</button>
+                    <button type="button" className="ccm-action" aria-label={'Edit · ' + item.edited.label + ' · ' + item.boardName} title="Edit" onClick={() => setEditButton(item.edited)}>✏️</button>
                     <button
                       type="button"
                       className="ccm-action ccm-action-delete"
-                      aria-label="Reset to default"
+                      aria-label={'Reset to default · ' + item.edited.label + ' · ' + item.boardName}
                       title="Reset to default"
                       onClick={() => handleResetEdit(item)}
                     >
@@ -369,24 +370,27 @@ export function CustomContentManager() {
         </div>
       )}
 
+      <VocabularyManager boards={allBoards} symbols={symbols} />
+
       {/* ── Edit modals ── */}
       <CustomButtonModal
         open={!!editButton}
         editTarget={editButton}
-        onClose={() => { setEditButton(null); refresh(); }}
+        onClose={() => { setEditButton(null); }}
       />
       <CustomBoardModal
         open={!!editBoard}
         editTarget={editBoard}
-        onClose={() => { setEditBoard(null); refresh(); }}
+        onClose={() => { setEditBoard(null); }}
       />
 
       {/* ── Confirm delete: button ── */}
       {deleteButtonTarget && (
         <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setDeleteButtonTarget(null); }}>
-          <div className="modal ccm-confirm">
-            <h2 className="modal-title">Delete custom button?</h2>
-            <p className="ccm-confirm-text">
+          <div className="modal ccm-confirm" ref={buttonDialog} role="dialog" aria-modal="true"
+            aria-labelledby="delete-button-title" aria-describedby="delete-button-detail" tabIndex={-1}>
+            <h2 className="modal-title" id="delete-button-title">Delete custom button?</h2>
+            <p className="ccm-confirm-text" id="delete-button-detail">
               Are you sure you want to delete <strong>{deleteButtonTarget.label}</strong>?
               This can't be undone.
             </p>
@@ -401,9 +405,10 @@ export function CustomContentManager() {
       {/* ── Confirm delete: board (cascade or move) ── */}
       {deleteBoardTarget && (
         <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setDeleteBoardTarget(null); }}>
-          <div className="modal ccm-confirm">
-            <h2 className="modal-title">Delete this board?</h2>
-            <p className="ccm-confirm-text">
+          <div className="modal ccm-confirm" ref={boardDialog} role="dialog" aria-modal="true"
+            aria-labelledby="delete-board-title" aria-describedby="delete-board-detail" tabIndex={-1}>
+            <h2 className="modal-title" id="delete-board-title">Delete this board?</h2>
+            <p className="ccm-confirm-text" id="delete-board-detail">
               <strong>{deleteBoardTarget.board.name}</strong> contains{' '}
               <strong>{deleteBoardTarget.buttonCount}</strong> {deleteBoardTarget.buttonCount === 1 ? 'button' : 'buttons'}. What should happen to them?
             </p>
@@ -436,6 +441,7 @@ export function CustomContentManager() {
               {boardDeleteMode === 'move' && (
                 <select
                   className="cbm-board-select"
+                  aria-label="Move buttons to another board"
                   value={boardDeleteMoveTarget}
                   onChange={(e) => setBoardDeleteMoveTarget(e.target.value)}
                 >

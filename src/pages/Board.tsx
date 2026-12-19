@@ -1,8 +1,9 @@
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBoardStore } from '../store/boardStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useTTS } from '../hooks/useTTS';
+import { clearWordPreview } from '../hooks/useWordButton';
 import { SpeechBar } from '../components/SpeechBar/SpeechBar';
 import { BreadcrumbNav } from '../components/BreadcrumbNav/BreadcrumbNav';
 import { SymbolGrid } from '../components/SymbolGrid/SymbolGrid';
@@ -15,7 +16,25 @@ import { SymbolSearch } from '../components/modals/SymbolSearch';
 import { OnboardingWizard } from '../components/modals/OnboardingWizard';
 import { UpdatePrompt } from '../components/UpdatePrompt/UpdatePrompt';
 import { useArasaac } from '../hooks/useArasaac';
-import { importBoardFromUrl } from '../utils/backup';
+import { BoardLinkDialog } from '../components/modals/BoardLinkDialog';
+import { prepareBoardImport, type BoardLink } from '../utils/backup';
+
+// Session only. The same scroll containers serve every board. The requested
+// board changes before its rows arrive, so restore against the displayed rows.
+const boardOffsets = new Map<string, number[]>();
+
+function useBoardScroll(boardId: string | null) {
+  useLayoutEffect(() => {
+    if (!boardId) return;
+    const containers = ['#root', '.board-content', '#grid-area']
+      .map(selector => document.querySelector<HTMLElement>(selector)!);
+    const saved = boardOffsets.get(boardId);
+    containers.forEach((node, i) => { node.scrollTop = saved?.[i] ?? 0; });
+    const remember = () => boardOffsets.set(boardId, containers.map(node => node.scrollTop));
+    containers.forEach(node => node.addEventListener('scroll', remember));
+    return () => containers.forEach(node => node.removeEventListener('scroll', remember));
+  }, [boardId]);
+}
 
 interface Props {
   onOpenParentMode: () => void;
@@ -30,11 +49,31 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
   const onboardingDone = useSettingsStore((s) => s.onboardingDone);
   const loaded = useSettingsStore((s) => s.loaded);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(false);
+
+  const displayedBoardId = useBoardStore(s => s.displayedBoardId);
+  useBoardScroll(loaded && isSeeded && onboardingDone ? displayedBoardId : null);
 
   // useTTS handles iOS unlock internally via useEffect
   useTTS();
   useArasaac();
+
+  // A pending touch never follows a user across boards, dialogs or sessions.
+  useEffect(() => {
+    const otherContact = (event: PointerEvent) => {
+      if (!(event.target instanceof Element && event.target.closest('.symbol-previewed'))) {
+        clearWordPreview();
+      }
+    };
+    window.addEventListener('pointerdown', otherContact, true);
+    window.addEventListener('keydown', clearWordPreview, true);
+    window.addEventListener('blur', clearWordPreview);
+    return () => {
+      window.removeEventListener('pointerdown', otherContact, true);
+      window.removeEventListener('keydown', clearWordPreview, true);
+      window.removeEventListener('blur', clearWordPreview);
+      clearWordPreview();
+    };
+  }, [currentBoardId, searchOpen]);
 
   // Triple-tap detection for Parent Mode access
   const tapCount = useRef(0);
@@ -56,34 +95,34 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
     seedDatabase();
   }, [seedDatabase]);
 
-  // Check for shared board in URL params
+  const [incoming, setIncoming] = useState<BoardLink | 'invalid' | null>(null);
   useEffect(() => {
-    if (!isSeeded) return;
-    const params = new URLSearchParams(window.location.search);
-    const boardParam = params.get('board');
-    if (boardParam) {
-      importBoardFromUrl(boardParam).then((result) => {
-        if (result.success) {
-          alert(`Board "${result.boardName}" added!`);
-          // Clean URL
-          window.history.replaceState({}, '', window.location.pathname);
-          window.location.reload();
-        }
-      });
-    }
-  }, [isSeeded]);
-
-  // Show onboarding on first launch
-  useEffect(() => {
-    if (loaded && !onboardingDone && isSeeded) {
-      setShowOnboarding(true);
-    }
-  }, [loaded, onboardingDone, isSeeded]);
+    if (!isSeeded || !loaded || !onboardingDone || incoming || searchOpen) return;
+    const inspect = () => {
+      const url = new URL(window.location.href);
+      const fragment = new URLSearchParams(url.hash.slice(1));
+      const encoded = fragment.get('board') ?? url.searchParams.get('board');
+      if (encoded === null) return;
+      // Consume on inspection so cancellation, bad links and reloads never
+      // repeat an import. Preserve unrelated query and fragment parameters.
+      url.searchParams.delete('board');
+      if (fragment.has('board')) {
+        fragment.delete('board');
+        url.hash = fragment.toString();
+      }
+      window.history.replaceState(window.history.state, '', url);
+      try { setIncoming(prepareBoardImport(encoded)); }
+      catch { setIncoming('invalid'); }
+    };
+    inspect();
+    window.addEventListener('hashchange', inspect);
+    return () => window.removeEventListener('hashchange', inspect);
+  }, [isSeeded, loaded, onboardingDone, incoming, searchOpen]);
 
   // Double-tap zoom prevention is handled by CSS touch-action: manipulation
   // (set globally in index.css). No JS preventDefault needed.
 
-  if (!isSeeded) {
+  if (!loaded || !isSeeded) {
     return (
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -94,8 +133,8 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
     );
   }
 
-  if (showOnboarding) {
-    return <OnboardingWizard onComplete={() => setShowOnboarding(false)} />;
+  if (!onboardingDone) {
+    return <OnboardingWizard />;
   }
 
   return (
@@ -103,15 +142,22 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
       <h1 className="sr-only">{t('app.title', 'FreeVoice AAC — communication board')}</h1>
       <SpeechBar onOpenSettings={onOpenParentMode} onOpenSearch={() => setSearchOpen(true)} onOpenProfile={onOpenProfile} />
       <div className="parent-tap-zone" onClick={handleTripleTap} aria-hidden="true" />
-      <IosInstallPrompt />
-      <AndroidInstallPrompt />
-      <FastPhrasesStrip />
-      <BreadcrumbNav />
-      <CoreWordsBar />
-      <SymbolGrid />
+      <div className="board-content">
+        <div className="board-shortcuts">
+          <div className="board-notices">
+            <UpdatePrompt />
+            <IosInstallPrompt />
+            <AndroidInstallPrompt />
+          </div>
+          <FastPhrasesStrip />
+          <BreadcrumbNav />
+        </div>
+        <div className="word-strips"><CoreWordsBar /></div>
+        <SymbolGrid />
+      </div>
       <TabBar isParentMode={currentBoardId === 'custom'} />
+      {incoming && <BoardLinkDialog link={incoming} onClose={() => setIncoming(null)} />}
       <SymbolSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <UpdatePrompt />
     </>
   );
 }

@@ -1,0 +1,108 @@
+* { box-sizing:border-box }
+body { color:#163547; background:#fffcf5; margin:0; font:500 17px/1.45 system-ui,sans-serif; overflow-wrap:anywhere }
+.wrap { width:min(1190px,91%); margin:auto }
+button,input,select { font:inherit; min-height:46px; padding:9px 14px; border:1.5px solid #849997; background:white; color:inherit; border-radius:12px; max-width:100% }
+button,summary { cursor:pointer; font-weight:700 }
+button:hover,summary:hover { background:#e3f6ed }
+button[aria-pressed=true],.clear { background:#076758; border-color:#076758; color:white }
+.clear:hover { background:#004d42 }
+:focus-visible { outline:3px solid #1450b5; outline-offset:3px }
+.bar,.logo,.lang,.filters,.views,.sizes,.dialog-top,.related,.pair { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+header { border-bottom:1px solid #c6dbd3 }
+.bar { justify-content:space-between; padding-block:16px }
+.logo { font-size:26px; font-weight:850; letter-spacing:-1.5px; gap:0 }
+.logo img { margin-right:7px }
+.logo span { color:#007265 }
+h1,h2,h3,p { margin:0 }
+h1 { margin:36px 0 10px; font-size:clamp(32px,4vw,54px); line-height:1.1; letter-spacing:-.045em }
+.intro { max-width:70ch; color:#40586a }
+.filters { align-items:end; margin:25px 0 16px; gap:14px }
+label { flex:1 1 220px; font-weight:700; font-size:15px; min-width:0 }
+label:first-child { flex-grow:2 }
+input,select { display:block; width:100%; font-weight:500; font-size:17px; margin-top:5px }
+.views button,.lang button,.sizes button { border-radius:30px; font-size:15px }
+.views b { border-left:1px solid; padding-left:9px; margin-left:9px; font-variant-numeric:tabular-nums }
+#broaden { margin-top:10px }
+#status { margin-top:24px; color:#345961; font-weight:650 }
+section h2 { margin:24px 0 12px; font-size:22px; letter-spacing:-.03em }
+.grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fill,minmax(min(204px,100%),1fr)) }
+.tile { display:flex; flex-direction:column; align-items:stretch; padding:13px; min-width:0; border-color:#b4c8c4; border-radius:19px; box-shadow:0 3px 0 #15354810; text-align:left }
+.tile .pair { margin:12px 0; justify-content:center; flex:1 }
+.tile-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px }
+.tile-top span { padding:4px 9px; border-radius:20px; font-size:13px; color:#174d46; background:#dcf4e8 }
+.tile-top .pending { background:#edf1f4; color:#364e5b }
+.tile-top .proposed { color:#644600; background:#ffebba }
+small { color:#476170; font-size:14px }
+.title { color:#152f43; font-size:1.2rem; font-weight:800; line-height:1.2 }
+.alt { color:#006e61; font-weight:650; display:block; margin-top:3px }
+.trail { color:#476170; font-weight:600; margin-top:9px; font-size:14px }
+.pair { --edge:68px; justify-content:space-evenly; gap:6px }
+.icon { display:grid; place-items:center; font-size:calc(var(--edge)*.75); width:var(--edge); height:var(--edge); line-height:1; margin:auto; border-radius:12px; background:white; flex-shrink:0 }
+.icon img { width:100%; height:100%; object-fit:contain; border-radius:10px }
+.drink { display:block; width:100%; aspect-ratio:448/384; background:url("DRINK_SAMPLE") no-repeat 97.06% 3.9% / 342.85714% auto }
+details { margin:36px 0; padding-block:12px; border-top:1px solid #b4c8c4 }
+details p { margin-top:15px; max-width:80ch }
+summary { padding:12px 0 }
+#rights { white-space:pre-line; font-size:.92rem }
+dialog { --edge:96px; border:none; border-radius:22px; color:inherit; background:#fffdf7; width:min(660px,94vw); max-height:90dvh; padding:0 24px 24px; overflow:auto; overscroll-behavior:contain; scroll-padding-top:86px }
+body:has(dialog[open]) { overflow:hidden }
+dialog::backdrop { background:#0928399e }
+.dialog-top { justify-content:space-between; flex-wrap:nowrap; padding-block:15px; position:sticky; top:0; z-index:1; background:#fffdf7 }
+.dialog-top h2 { font-size:clamp(21px,3vw,30px); line-height:1.15; letter-spacing:-.03em; min-width:0 }
+#details .pair { --edge:inherit; padding:15px; border-radius:18px; background:#def2e9; margin-block:12px; gap:15px }
+figure { margin:0; text-align:center; max-width:100% }
+figcaption { font-size:15px; font-weight:700; margin-top:8px }
+.sizes { justify-content:center; gap:8px; margin-bottom:20px }
+.sizes button { padding-inline:11px }
+.copy { margin-top:10px; display:grid; grid-template-columns:1fr 1fr; gap:20px; border-block:1px solid #bdd2cd; padding:18px 0 }
+.copy strong { display:block; font-size:14px; color:#42626a; margin-top:10px }
+.copy div { min-width:0 }
+h3 { font-size:19px; color:#075e53; line-height:1.2 }
+.related { margin-top:12px; align-items:stretch }
+.related button { flex:1 1 220px; text-align:left; font-size:16px }
+.related small { display:block; margin-top:3px }
+#information>p { font-size:16px; margin-top:16px }
+@media (max-width:540px) {
+  .bar { padding-block:10px }
+  .logo { font-size:21px }
+  .logo img { width:36px; height:36px }
+  .lang { gap:4px }
+  .lang button,.views button { padding:7px 10px; font-size:14px }
+  h1 { margin-top:24px }
+  .filters { gap:10px }
+  .filters label { flex-basis:150px }
+  .filters label:first-child { flex-basis:100% }
+  .views { gap:6px }
+  .grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+  .tile { padding:10px }
+  .pair { --edge:clamp(42px,13vw,65px); gap:3px }
+  .title { font-size:1.05rem }
+  .alt { font-size:1rem }
+  dialog { padding-inline:16px }
+  #details .pair { padding:10px; gap:8px }
+  .copy { gap:12px }
+  .sizes { gap:4px }
+  .sizes span { width:100%; text-align:center }
+}
+@media (max-height:400px) {
+  .dialog-top { padding-block:7px }
+  .dialog-top h2 { font-size:19px }
+  dialog { max-height:96dvh }
+}
+@media (max-height:280px) {
+  .dialog-top { position:static }
+  dialog { scroll-padding-top:0 }
+}
+
+@media (max-width:365px) {
+  dialog { max-width:96vw; padding-inline:8px }
+  #details .pair { padding-inline:1px; gap:3px }
+}
+@media (max-height:400px) and (min-width:400px) {
+  dialog { max-width:96vw; padding-inline:8px }
+  .comparison { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px; margin:10px 0 }
+  #details .pair { margin:0; gap:4px; padding:5px 2px }
+  .sizes { flex-direction:column; gap:4px; margin:0 }
+  .sizes span { text-align:center; font-size:14px }
+  .sizes button { padding:6px 9px; min-width:72px; min-height:44px }
+}

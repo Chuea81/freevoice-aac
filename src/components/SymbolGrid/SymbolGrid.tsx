@@ -1,13 +1,14 @@
-import { useCallback, useState, useRef, useMemo } from 'react';
+import { useCallback, useState, useMemo, useRef, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useBoardStore } from '../../store/boardStore';
-import { useTTS } from '../../hooks/useTTS';
+import { rememberTileHeights, useBoardStore } from '../../store/boardStore';
+import { displaySymbol } from '../../data/boardVocabulary';
+import { speakMessage } from '../../store/speechFeedbackStore';
+import { clearWordPreview, confirmWord, useWordPreview } from '../../hooks/useWordButton';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useHighlightStore } from '../../store/highlightStore';
-import { useFirstThenStore } from '../../store/firstThenStore';
+import { fillPair } from '../../store/firstThenSpeech';
 import { useEditModeStore } from '../../store/editModeStore';
 import { SymbolCard } from '../SymbolCard/SymbolCard';
-import { CustomWordModal } from '../modals/CustomWordModal';
 import { CustomButtonModal } from '../modals/CustomButtonModal';
 import { CustomBoardModal } from '../modals/CustomBoardModal';
 import { SymbolContextMenu } from '../modals/SymbolContextMenu';
@@ -19,9 +20,24 @@ import type { Symbol as DbSymbol } from '../../db';
 function resolveSymbolImageUrl(symbol: DbSymbol): string | null {
   if (symbol.imageUrl) return symbol.imageUrl;
   const staticId = ARASAAC_IDS[symbol.label?.toUpperCase() || ''];
-  if (staticId && staticId > 0) return getArasaacImageUrl(staticId);
-  if (symbol.arasaacId) return getArasaacImageUrl(symbol.arasaacId);
+  // Match SymbolCard. Explicit emoji and bundled art override older remote IDs.
+  if (staticId !== undefined) return staticId > 0 ? getArasaacImageUrl(staticId) : null;
+  if (symbol.arasaacId && symbol.arasaacId > 0) return getArasaacImageUrl(symbol.arasaacId);
   return null;
+}
+
+// Reserve only explicit vacancies. Bound the number of placeholders from
+// imported profiles so a bad position cannot allocate an unbounded grid.
+function gridSlots(symbols: DbSymbol[]) {
+  const slots: (DbSymbol | number)[] = [];
+  let remaining = 4096;
+  for (const symbol of symbols) {
+    const gaps = symbol.emptyBefore?.slice(0, remaining) ?? [];
+    slots.push(...gaps);
+    remaining -= gaps.length;
+    slots.push(symbol);
+  }
+  return slots;
 }
 
 interface Props {
@@ -42,13 +58,26 @@ export function SymbolGrid({ isParentMode }: Props) {
   const symbolSize = useSettingsStore((s) => s.symbolSize);
   const highlightMode = useHighlightStore((s) => s.mode);
   const highlightColor = useHighlightStore((s) => s.selectedColor);
-  const firstThenMode = useFirstThenStore((s) => s.mode);
-  const fillFirstThen = useFirstThenStore((s) => s.fillActive);
   const editMode = useEditModeStore((s) => s.active);
-  const { speak, playRecording } = useTTS();
-  const { t } = useTranslation();
+  const previewKey = useWordPreview(s => s.key);
+  const { t, i18n } = useTranslation();
+  const language = i18n.language;
 
-  const [modalOpen, setModalOpen] = useState(false);
+  // A caregiver can move a word after navigating away to Settings. Remember the
+  // rendered height, including wrapped labels, without storing a copy of the word.
+  const grid = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const cells = grid.current?.querySelectorAll<HTMLElement>('[data-personal-word]');
+    if (!cells?.length || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(entries => {
+      rememberTileHeights(entries.map(entry => [
+        (entry.target as HTMLElement).dataset.personalWord!, entry.contentRect.height,
+      ]));
+    });
+    cells.forEach(cell => observer.observe(cell));
+    return () => observer.disconnect();
+  }, [symbols]);
+
   const [customButtonModalOpen, setCustomButtonModalOpen] = useState(false);
   const [customBoardModalOpen, setCustomBoardModalOpen] = useState(false);
   // Edit-mode entry point — set when user taps a button while Edit Mode is on
@@ -58,7 +87,6 @@ export function SymbolGrid({ isParentMode }: Props) {
   const [reorderMode, setReorderMode] = useState(false);
   const reorderSymbolsInBoard = useBoardStore((s) => s.reorderSymbolsInBoard);
   const reorderCustomBoardsOnHome = useBoardStore((s) => s.reorderCustomBoardsOnHome);
-  const [editingSymbol, setEditingSymbol] = useState<DbSymbol | null>(null);
   const [contextSymbol, setContextSymbol] = useState<DbSymbol | null>(null);
   const [contextOpen, setContextOpen] = useState(false);
   const [addToBoardId, setAddToBoardId] = useState<string | null>(null);
@@ -67,19 +95,10 @@ export function SymbolGrid({ isParentMode }: Props) {
   const [newBoardName, setNewBoardName] = useState('');
   const [newBoardEmoji, setNewBoardEmoji] = useState('📁');
 
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Separate 2.5 s timer that opens the unified edit modal on any button.
-  // This is intentionally above the touch-delay max (2 s) so the two
-  // features can't trigger simultaneously.
-  const editLongPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressTriggered = useRef(false);
-  const isScrolling = useRef(false);
-  const touchStartY = useRef(0);
-  const [longPressingId, setLongPressingId] = useState<string | null>(null);
-
   // Open the unified edit modal for any symbol — built-in or custom. Built-in
   // symbols route their save through the override layer in CustomButtonModal.
   const openButtonEditor = useCallback((symbol: DbSymbol) => {
+    clearWordPreview();
     if (symbol.isCategory) return; // Category navigation tiles aren't editable here
     setCustomButtonEditTarget(symbol);
   }, []);
@@ -87,6 +106,12 @@ export function SymbolGrid({ isParentMode }: Props) {
   const isCustomBoard = currentBoardId === 'custom';
   const isHomeBoard = currentBoardId === 'home';
   const allowEdit = isCustomBoard || isParentMode;
+
+  const openContextMenu = useCallback((symbol: DbSymbol) => {
+    clearWordPreview();
+    setContextSymbol(symbol);
+    setContextOpen(true);
+  }, []);
 
   // List of custom-symbol ids on the current board, in display order. Built-in
   // symbols are excluded so reorder controls can only swap user items among
@@ -115,23 +140,22 @@ export function SymbolGrid({ isParentMode }: Props) {
   // user-facing "+ Add" tile shows on every regular board so caregivers and
   // end users can create custom buttons without entering parent mode.
   const showAddButton = isCustomBoard || isParentMode;
-  const showQuickAddCard = !isParentMode;
+  const showQuickAddCard = !showAddButton;
   // Phase 2: "+ Create Board" tile only appears on the Home grid where all
   // category tiles live. Other boards keep the single Add Button card.
   const showCreateBoardCard = isHomeBoard && !isParentMode;
 
   const handleTap = useCallback(
-    (symbol: DbSymbol) => {
-      if (longPressTriggered.current || isScrolling.current) {
-        longPressTriggered.current = false;
-        isScrolling.current = false;
-        return;
-      }
+    (original: DbSymbol, input: 'pointer' | 'click') => {
+      // Keep both drawing keys in a draft so it follows later preference changes.
+      const symbol = displaySymbol(original, language, true);
+      if (symbol.isCategory || editMode || highlightMode) clearWordPreview();
+      else if (!confirmWord(input, 'grid:' + symbol.id, symbol.label, symbol.language)) return;
       // Edit Mode wins before highlight, speech, and navigation. Tapping
       // any button (built-in or custom) opens its edit form. Categories
       // skip — they still navigate so users can enter sub-boards to edit.
       if (editMode && !symbol.isCategory) {
-        openButtonEditor(symbol);
+        openButtonEditor(original);
         return;
       }
       if (highlightMode) {
@@ -140,114 +164,34 @@ export function SymbolGrid({ isParentMode }: Props) {
         return;
       }
       // First/Then mode — fill the active slot; navigation tiles still navigate
-      if (firstThenMode && !symbol.isCategory) {
-        const { bothFilled } = fillFirstThen({
-          emoji: symbol.emoji,
-          label: symbol.label,
-          phrase: symbol.phrase,
-          imageUrl: resolveSymbolImageUrl(symbol),
-        });
-        if (bothFilled && autoSpeak) {
-          const store = useFirstThenStore.getState();
-          const first = store.firstSlot;
-          const then = store.thenSlot;
-          if (first && then) speak(`First ${first.phrase}, then ${then.phrase}`);
-        }
-        return;
-      }
+      if (!symbol.isCategory && fillPair({
+        ...symbol,
+        imageUrl: resolveSymbolImageUrl(original),
+      })) return;
       if (symbol.isCategory && symbol.targetBoardId) {
-        navigateToBoard(symbol.targetBoardId, symbol.label, symbol.emoji);
+        navigateToBoard(symbol.targetBoardId, original);
       } else {
         // Fire speech FIRST so it kicks off before any state updates trigger
         // re-renders. `speak` is async but its synchronous prelude (voice
         // lookup, utterance creation, synth.speak) runs immediately.
         // Custom user recording wins over TTS when present.
         if (autoSpeak) {
-          if (symbol.audioBlob) {
-            playRecording(symbol.audioBlob, symbol.audioMime);
-          } else {
-            speak(symbol.phrase);
-          }
+          void speakMessage(symbol.phrase, symbol.audioBlob, symbol.audioMime, symbol.language);
         }
         // A single tap SPEAKS the full phrase ("Drink water please") for instant,
         // natural feedback, but only the bare WORD goes into the sentence bar so
         // composed messages stay grammatical ("I want water", not "I want drink
         // water please"). `word` defaults to the label when not overridden.
-        addToken(symbol.emoji, symbol.word?.trim() || symbol.label);
+        addToken(symbol.emoji, symbol.word?.trim() || symbol.label, symbol.language, symbol);
       }
     },
-    [navigateToBoard, addToken, speak, playRecording, autoSpeak, highlightMode, highlightColor, setSymbolHighlight, firstThenMode, fillFirstThen, editMode, openButtonEditor],
+    [language, navigateToBoard, addToken, autoSpeak, highlightMode, highlightColor, setSymbolHighlight, editMode, openButtonEditor],
   );
-
-  const handleLongPressStart = useCallback((symbol: DbSymbol, e?: React.TouchEvent | React.MouseEvent) => {
-    isScrolling.current = false;
-    longPressTriggered.current = false;
-
-    // Track initial touch position for scroll detection
-    if (e && 'touches' in e) {
-      touchStartY.current = e.touches[0]?.clientY || 0;
-    }
-
-    // Legacy parent-mode / custom-board: 500 ms opens the context menu.
-    if (allowEdit) {
-      longPressTimer.current = setTimeout(() => {
-        longPressTriggered.current = true;
-        setContextSymbol(symbol);
-        setContextOpen(true);
-      }, 500);
-    }
-
-    // Universal: 2.5 s on any non-category button opens the edit form. The
-    // delay sits comfortably above the touch-delay max (2 s) so the two
-    // never compete. Categories stay tap-to-navigate.
-    if (!symbol.isCategory && !reorderMode && !editMode) {
-      setLongPressingId(symbol.id);
-      editLongPressTimer.current = setTimeout(() => {
-        longPressTriggered.current = true;
-        setLongPressingId(null);
-        openButtonEditor(symbol);
-      }, 2500);
-    }
-  }, [allowEdit, reorderMode, editMode, openButtonEditor]);
-
-  const handleLongPressEnd = useCallback(() => {
-    if (longPressTimer.current) {
-      clearTimeout(longPressTimer.current);
-      longPressTimer.current = null;
-    }
-    if (editLongPressTimer.current) {
-      clearTimeout(editLongPressTimer.current);
-      editLongPressTimer.current = null;
-    }
-    setLongPressingId(null);
-  }, []);
-
-  const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    const currentY = e.touches[0]?.clientY || 0;
-    const delta = Math.abs(currentY - touchStartY.current);
-    // If touch moved more than 10px, consider it a scroll
-    if (delta > 10) {
-      isScrolling.current = true;
-      handleLongPressEnd();
-    }
-  }, [handleLongPressEnd]);
-
-  // Right-click on desktop is a quick alternative to long-press.
-  const handleContextMenu = useCallback((symbol: DbSymbol, e: React.MouseEvent) => {
-    if (symbol.isCategory || reorderMode) return;
-    e.preventDefault();
-    longPressTriggered.current = true; // suppress the synthetic click that follows
-    openButtonEditor(symbol);
-  }, [reorderMode, openButtonEditor]);
 
   const handleEdit = useCallback(() => {
     setContextOpen(false);
-    if (contextSymbol) {
-      setEditingSymbol(contextSymbol);
-      setAddToBoardId(currentBoardId);
-      setModalOpen(true);
-    }
-  }, [contextSymbol, currentBoardId]);
+    if (contextSymbol) openButtonEditor(contextSymbol);
+  }, [contextSymbol, openButtonEditor]);
 
   const handleMove = useCallback(() => {
     setContextOpen(false);
@@ -256,7 +200,12 @@ export function SymbolGrid({ isParentMode }: Props) {
 
   const handleMoveSelect = useCallback(async (targetBoardId: string) => {
     if (contextSymbol) {
-      await moveSymbolToBoard(contextSymbol.id, targetBoardId);
+      try {
+        await moveSymbolToBoard(contextSymbol.id, targetBoardId);
+      } catch {
+        alert('Could not move this word. Try another board.');
+        return;
+      }
     }
     setMovePickerOpen(false);
     setContextSymbol(null);
@@ -265,9 +214,8 @@ export function SymbolGrid({ isParentMode }: Props) {
   const handleAddInside = useCallback(() => {
     setContextOpen(false);
     if (contextSymbol?.isCategory && contextSymbol.targetBoardId) {
-      setEditingSymbol(null);
       setAddToBoardId(contextSymbol.targetBoardId);
-      setModalOpen(true);
+      setCustomButtonModalOpen(true);
     }
   }, [contextSymbol]);
 
@@ -280,8 +228,8 @@ export function SymbolGrid({ isParentMode }: Props) {
   }, [contextSymbol, deleteCustomSymbol]);
 
   const handleCloseModal = useCallback(() => {
-    setModalOpen(false);
-    setEditingSymbol(null);
+    setCustomButtonModalOpen(false);
+    setCustomButtonEditTarget(null);
     setAddToBoardId(null);
   }, []);
 
@@ -297,6 +245,7 @@ export function SymbolGrid({ isParentMode }: Props) {
       console.log(`Board "${trimmedName}" created with ID: ${newBoardId}`);
     } catch (err) {
       console.error('Error creating board:', err);
+      alert('Could not create the board. Try again.');
     }
   }, [newBoardName, newBoardEmoji, currentBoardId, createBoard]);
 
@@ -315,64 +264,38 @@ export function SymbolGrid({ isParentMode }: Props) {
 
   return (
     <>
-      <div id="grid-area" role="main" aria-label="Communication board" className={`scroll-thin${sizeClass}${reorderMode ? ' reorder-mode' : ''}`}>
-        {/* Reorder toolbar — only available when there is something to reorder
-            and the grid is not in parent mode (which has its own tools). */}
-        {!isParentMode && hasCustomToReorder && (
-          <div className="reorder-toolbar">
-            {reorderMode ? (
-              <>
-                <span className="reorder-toolbar-hint">
-                  {isHomeBoard
-                    ? 'Tap ↑ ↓ on a custom board tile to move it'
-                    : 'Tap ↑ ↓ on a custom button to move it'}
-                </span>
-                <button
-                  type="button"
-                  className="reorder-toolbar-btn done"
-                  onClick={() => setReorderMode(false)}
-                >
-                  Done
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="reorder-toolbar-btn"
-                onClick={() => setReorderMode(true)}
-                aria-label="Reorder custom items"
-              >
-                <span aria-hidden="true">⇅</span> Reorder
-              </button>
-            )}
-          </div>
-        )}
-        <div id="symbol-grid" className={gridColumns > 0 ? `cols-${gridColumns}` : undefined}>
-          {symbols.map((symbol) => {
+      <div id="grid-area" role="main" aria-label={t('speech.board')} className={`scroll-thin${sizeClass}${reorderMode ? ' reorder-mode' : ''}`}>
+        <div id="symbol-grid" ref={grid} className={gridColumns > 0 ? `cols-${gridColumns}` : undefined}>
+          {gridSlots(symbols).map((symbol, index) => {
+            if (typeof symbol === 'number') {
+              return <div key={'gap-' + index} className="grid-cell" aria-hidden="true" style={{ minHeight: Math.max(44, symbol) }} />;
+            }
             const isCustom = symbol.id.startsWith('user-');
             const customIdx = isCustom ? customSymbolIdsInOrder.indexOf(symbol.id) : -1;
             const canMoveUp = reorderMode && isCustom && customIdx > 0;
             const canMoveDown = reorderMode && isCustom && customIdx >= 0 && customIdx < customSymbolIdsInOrder.length - 1;
+            let onLongPress;
+            if (!reorderMode) {
+              if (symbol.isCategory || (allowEdit && isCustom && !editMode)) onLongPress = openContextMenu;
+              else onLongPress = openButtonEditor;
+            }
             return (
               <div
                 key={symbol.id}
+                data-personal-word={isCustom && !symbol.isCategory ? symbol.id : undefined}
                 className={
                   'grid-cell'
                   + (reorderMode ? (isCustom ? ' reorder-target' : ' reorder-locked') : '')
                   + (editMode && !symbol.isCategory ? ' edit-target' : '')
-                  + (longPressingId === symbol.id ? ' long-pressing' : '')
                 }
-                onMouseDown={(e) => !reorderMode && handleLongPressStart(symbol, e)}
-                onMouseUp={!reorderMode ? handleLongPressEnd : undefined}
-                onMouseLeave={!reorderMode ? handleLongPressEnd : undefined}
-                onTouchStart={(e) => !reorderMode && handleLongPressStart(symbol, e)}
-                onTouchEnd={!reorderMode ? handleLongPressEnd : undefined}
-                onTouchMove={!reorderMode ? handleTouchMove : undefined}
-                onContextMenu={(e) => !reorderMode && handleContextMenu(symbol, e)}
               >
                 <SymbolCard
                   symbol={symbol}
                   onTap={reorderMode ? () => {} : handleTap}
+                  previewed={previewKey === 'grid:' + symbol.id}
+                  longPressMs={allowEdit ? 500 : 2500}
+                  onLongPress={onLongPress}
+                  onEdit={reorderMode ? undefined : symbol.isCategory ? openContextMenu : openButtonEditor}
                   isParentMode={isParentMode}
                   showEditOverlay={editMode && !symbol.isCategory}
                 />
@@ -407,9 +330,8 @@ export function SymbolGrid({ isParentMode }: Props) {
             <button
               className={`symbol-card add-word-card${isParentMode ? ' parent-mode-add' : ''}`}
               onClick={() => {
-                setEditingSymbol(null);
                 setAddToBoardId(currentBoardId);
-                setModalOpen(true);
+                setCustomButtonModalOpen(true);
               }}
               style={isParentMode ? {
                 borderStyle: 'dashed',
@@ -484,19 +406,44 @@ export function SymbolGrid({ isParentMode }: Props) {
             </div>
           )}
         </div>
+        {/* Reorder toolbar — only available when there is something to reorder
+            and the grid is not in parent mode (which has its own tools). */}
+        {!isParentMode && hasCustomToReorder && (
+          <div className="reorder-toolbar">
+            {reorderMode ? (
+              <>
+                <span className="reorder-toolbar-hint">
+                  {isHomeBoard
+                    ? 'Tap ↑ ↓ on a custom board tile to move it'
+                    : 'Tap ↑ ↓ on a custom button to move it'}
+                </span>
+                <button
+                  type="button"
+                  className="reorder-toolbar-btn done"
+                  onClick={() => setReorderMode(false)}
+                >
+                  Done
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="reorder-toolbar-btn"
+                onClick={() => setReorderMode(true)}
+                aria-label="Reorder custom items"
+              >
+                <span aria-hidden="true">⇅</span> Reorder
+              </button>
+            )}
+          </div>
+        )}
       </div>
-
-      <CustomWordModal
-        open={modalOpen}
-        onClose={handleCloseModal}
-        editSymbol={editingSymbol}
-        boardId={addToBoardId || currentBoardId}
-      />
 
       <CustomButtonModal
         open={customButtonModalOpen || customButtonEditTarget !== null}
         editTarget={customButtonEditTarget}
-        onClose={() => { setCustomButtonModalOpen(false); setCustomButtonEditTarget(null); }}
+        defaultBoardId={addToBoardId ?? undefined}
+        onClose={handleCloseModal}
       />
 
       <CustomBoardModal

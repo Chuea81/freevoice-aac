@@ -1,5 +1,5 @@
 {
-  "version": "2.0",
+  "version": "2.1",
   "characters": [
     {
       "id": "char_001",
@@ -297,6 +297,42 @@
       "previewImage": "/characters/preview/char_027.webp",
       "supportedCategories": ["emotions"],
       "description": "African American boy with dark skin, black cornrow braids, and brown eyes"
+    },
+    {
+      "id": "char_028",
+      "name": "Ren",
+      "ageGroup": "adult",
+      "gender": "neutral",
+      "skinTone": "medium-light",
+      "hairType": "wavy",
+      "hairColor": "black",
+      "previewImage": "/characters/preview/char_028.webp",
+      "supportedCategories": ["emotions"],
+      "description": "Young adult with swept black hair, silver studs and a teal shirt"
+    },
+    {
+      "id": "char_029",
+      "name": "Marcus",
+      "ageGroup": "adult",
+      "gender": "man",
+      "skinTone": "dark",
+      "hairType": "coily",
+      "hairColor": "black",
+      "previewImage": "/characters/preview/char_029.webp",
+      "supportedCategories": ["emotions"],
+      "description": "Middle-aged man with short curls, a graying beard and an orange shirt"
+    },
+    {
+      "id": "char_030",
+      "name": "Elena",
+      "ageGroup": "adult",
+      "gender": "woman",
+      "skinTone": "medium",
+      "hairType": "wavy",
+      "hairColor": "silver",
+      "previewImage": "/characters/preview/char_030.webp",
+      "supportedCategories": ["emotions"],
+      "description": "Older woman with silver waves, plum glasses and a purple blouse"
     }
   ]
 }

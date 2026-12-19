@@ -10,7 +10,12 @@ import '@fontsource/nunito/800.css'
 import '@fontsource/nunito/900.css'
 import './i18n/index'
 import './index.css'
+import './boardTheme.css'
+import './oceanScreens.css'
 import App from './App.tsx'
+import { restoreMessage } from './store/updateMessage'
+
+restoreMessage()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

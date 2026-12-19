@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useUserProfileStore } from '../../store/userProfileStore';
 
 const SHOW_DURATION_MS = 2800;
@@ -9,6 +10,7 @@ const FADE_DURATION_MS = 400;
 let alreadyShown = false;
 
 export function GreetingToast() {
+  const { t } = useTranslation();
   const loaded = useUserProfileStore((s) => s.loaded);
   const preferredName = useUserProfileStore((s) => s.profile.preferredName.trim());
   const [visible, setVisible] = useState(false);
@@ -26,11 +28,9 @@ export function GreetingToast() {
     };
   }, [loaded]);
 
-  if (!visible) return null;
+  if (!visible || !preferredName) return null;
 
-  const message = preferredName
-    ? `Hi ${preferredName}! 👋`
-    : 'Welcome back! 👋';
+  const message = t('speech.greeting', { name: preferredName });
 
   return (
     <div

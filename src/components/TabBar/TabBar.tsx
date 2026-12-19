@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBoardStore } from '../../store/boardStore';
+import { useModalA11y } from '../../hooks/useModalA11y';
 import { useTouchDelay } from '../../hooks/useTouchDelay';
 
 interface TabButtonProps {
@@ -17,11 +18,12 @@ function TabButton({ label, emoji, active, ariaSelected, ariaLabel, onActivate }
   return (
     <button
       role="tab"
+      tabIndex={active || ariaLabel ? 0 : -1}
       aria-selected={ariaSelected}
       aria-label={ariaLabel}
       className={`tab-btn${active ? ' active' : ''}`}
       {...delayProps}
-      style={{ minWidth: 'max-content' }}
+      style={{ minWidth: 48, flex: '1 0 auto' }}
     >
       <span className="tab-icon" aria-hidden="true">{emoji}</span>
       {label}
@@ -50,10 +52,10 @@ export function TabBar({ isParentMode }: Props) {
   const activeTab = useBoardStore((s) => s.activeTab);
   const setActiveTab = useBoardStore((s) => s.setActiveTab);
   const createBoard = useBoardStore((s) => s.createBoard);
-  const setActiveTab_store = useBoardStore((s) => s.setActiveTab);
   const { t } = useTranslation();
 
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const dialog = useModalA11y(showCreateDialog, () => setShowCreateDialog(false));
   const [newBoardName, setNewBoardName] = useState('');
   const [newBoardEmoji, setNewBoardEmoji] = useState('🆕');
 
@@ -65,15 +67,32 @@ export function TabBar({ isParentMode }: Props) {
       setShowCreateDialog(false);
       setNewBoardName('');
       setNewBoardEmoji('🆕');
-      setActiveTab_store(newBoardId);
+      await setActiveTab('home');
+      const link = useBoardStore.getState().symbols.find(s => s.targetBoardId === newBoardId);
+      if (link) useBoardStore.getState().navigateToBoard(newBoardId, link);
     } catch (err) {
       console.error('Error creating board:', err);
+      alert('Could not create the board. Try again.');
     }
-  }, [newBoardName, newBoardEmoji, createBoard, setActiveTab_store]);
+  }, [newBoardName, newBoardEmoji, createBoard, setActiveTab]);
 
   return (
     <>
-      <nav id="tab-bar" role="tablist" aria-label="Board categories" style={{ overflowX: 'auto', scrollbarWidth: 'none' }}>
+      <nav id="tab-bar" role="tablist" aria-label={t('speech.tabs')}
+        style={{ overflowX: 'auto', scrollbarWidth: 'none' }}
+        onKeyDown={event => {
+          const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+          const index = tabs.indexOf(event.target as HTMLButtonElement);
+          const direction = document.dir === 'rtl' ? -1 : 1;
+          let next;
+          if (event.key === 'Home') next = 0;
+          else if (event.key === 'End') next = tabs.length - 1;
+          else if (event.key === 'ArrowRight') next = index + direction;
+          else if (event.key === 'ArrowLeft') next = index - direction;
+          else return;
+          event.preventDefault();
+          tabs[(next + tabs.length) % tabs.length]?.focus();
+        }}>
         {TABS.map((tab) => (
           <TabButton
             key={tab.id}
@@ -99,24 +118,23 @@ export function TabBar({ isParentMode }: Props) {
       {/* Create Top-Level Board Modal */}
       {showCreateDialog && (
         <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowCreateDialog(false); }}>
-          <div className="modal">
-            <h2 className="modal-title">{t('boardModal.createTitle', 'Create a new board')}</h2>
+          <div className="modal" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="new-board-title" tabIndex={-1}>
+            <h2 id="new-board-title" className="modal-title">{t('boardModal.createTitle', 'Create a new board')}</h2>
 
             <div className="modal-field">
-              <label>{t('settings.boardName', 'Board name')}</label>
-              <input
+              <label htmlFor="new-board-name">{t('settings.boardName', 'Board name')}</label>
+              <input id="new-board-name"
                 type="text"
                 placeholder={t('boardModal.namePlaceholder', 'e.g. Favorites')}
                 maxLength={30}
                 value={newBoardName}
                 onChange={(e) => setNewBoardName(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') handleCreateTopLevelBoard(); }}
-                autoFocus
               />
             </div>
 
             <div className="modal-field">
-              <label>{t('settings.emoji', 'Emoji')}</label>
+              <label htmlFor="new-board-emoji">{t('settings.emoji', 'Emoji')}</label>
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -130,6 +148,7 @@ export function TabBar({ isParentMode }: Props) {
               }}>
                 <input
                   type="text"
+                  id="new-board-emoji"
                   value={newBoardEmoji}
                   onChange={(e) => setNewBoardEmoji(e.target.value.slice(0, 2))}
                   maxLength={2}

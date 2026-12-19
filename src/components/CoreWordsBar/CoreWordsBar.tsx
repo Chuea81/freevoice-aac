@@ -1,7 +1,14 @@
+import { PilotImage } from '../PilotImage';
+import { suggestionPicture, type PilotPicture } from '../../data/pilotPictures';
+import { ShortcutRow } from '../ShortcutRow';
+import { fillPair } from '../../store/firstThenSpeech';
+import { useTranslation } from 'react-i18next';
+import { displaySymbol } from '../../data/boardVocabulary';
+import { spanishPredictions } from '../../data/spanishVocabulary';
 import { useBoardStore } from '../../store/boardStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { useTTS } from '../../hooks/useTTS';
-import { useTouchDelay } from '../../hooks/useTouchDelay';
+import { speakMessage } from '../../store/speechFeedbackStore';
+import { useWordButton } from '../../hooks/useWordButton';
 import { getPredictions } from '../../data/wordPredictions';
 
 // Map wordType to Fitzgerald Key CSS class
@@ -37,53 +44,82 @@ function classifyWord(word: string): string {
 
 interface CoreWordButtonProps {
   word: string;
+  choice: string;
+  language: string;
+  emoji?: string;
+  pictureId?: string;
+  pilot?: PilotPicture;
+  imageUrl?: string;
   wordType?: string;
   onActivate: () => void;
 }
 
-function CoreWordButton({ word, wordType, onActivate }: CoreWordButtonProps) {
-  const delayProps = useTouchDelay(onActivate);
+function CoreWordButton({ word, choice, language, emoji, imageUrl, pictureId, pilot, wordType, onActivate }: CoreWordButtonProps) {
+  const { t } = useTranslation();
+  const { props, previewed } = useWordButton(choice, word, language, onActivate);
   return (
     <button
-      className={`coreword-btn ${getFitzClass(wordType)}`}
-      {...delayProps}
-      aria-label={`Add word ${word}`}
+      data-picture-id={pictureId}
+      className={`coreword-btn ${getFitzClass(wordType)}${previewed ? ' symbol-previewed' : ''}`}
+      {...props}
+      aria-label={t('speech.addWord', { word })}
     >
+      <PilotImage picture={pilot}>
+        {imageUrl ? <img className="core-photo" src={imageUrl} alt="" /> : emoji && <span aria-hidden="true">{emoji}</span>}
+      </PilotImage>
       {word}
     </button>
   );
 }
 
+// Fixed slots use the released catalog keys, never the current array index.
+const fixedIds = [36, 46, 64, 77, 75, 76, 47, 52, 53, 54, 55, 37];
+
 export function CoreWordsBar() {
-  // Predictive: suggestions update based on the LAST word in the sentence,
-  // exactly like a phone keyboard's predictive text bar. Empty sentence shows
-  // sentence starters. This is an instant, static lookup — no network/AI.
-  const outputTokens = useBoardStore((s) => s.outputTokens);
-  const addToken = useBoardStore((s) => s.addToken);
-  const autoSpeak = useSettingsStore((s) => s.autoSpeak);
-  const showCoreWords = useSettingsStore((s) => s.showCoreWords);
-  const { speak } = useTTS();
-
-  if (!showCoreWords) return null;
-
-  const lastWord = outputTokens.length > 0 ? outputTokens[outputTokens.length - 1].text : null;
-  const suggestions = getPredictions(lastWord);
+  const { t, i18n } = useTranslation();
+  const words = useBoardStore(s => s.coreWordSymbols);
+  const lastWord = useBoardStore(s => s.outputTokens.at(-1)?.text ?? null);
+  const addToken = useBoardStore(s => s.addToken);
+  const autoSpeak = useSettingsStore(s => s.autoSpeak);
+  const fixed = useSettingsStore(s => s.fixedWords);
+  const predictions = useSettingsStore(s => s.showCoreWords);
+  const spanish = i18n.language.split('-')[0] === 'es';
+  const suggestions = spanish ? spanishPredictions(lastWord) : getPredictions(lastWord);
 
   return (
-    <div className="corewords-bar" role="toolbar" aria-label="Word suggestions">
-      {suggestions.map((word, i) => (
-        <CoreWordButton
-          key={`${word}-${i}`}
-          word={word}
-          wordType={classifyWord(word)}
-          onActivate={() => {
-            // Predicted words carry no emoji; the word itself is both the
-            // sentence-bar token and the spoken text.
-            addToken('', word);
-            if (autoSpeak) speak(word);
-          }}
-        />
-      ))}
-    </div>
+    <>
+      {fixed && (
+        <ShortcutRow className="corewords-bar fixed-words" label={t('settings.fixedWords')}>
+          {fixedIds.map(id => {
+            const original = words.find(s => (s.catalogId === undefined ? s.id : s.catalogId) === `default-${id}`);
+            if (!original || original.hidden) return <span key={id} aria-hidden="true" />;
+            const s = displaySymbol(original, i18n.language);
+            return (
+              <CoreWordButton key={id} choice={'fixed:' + id} language={s.language} word={s.label} emoji={s.emoji} pictureId={s.pictureId} pilot={s.pilot} imageUrl={s.imageUrl} wordType={s.wordType} onActivate={() => {
+                if (fillPair(s)) return;
+                addToken('', s.word || s.label, s.language, s);
+                if (autoSpeak) void speakMessage(s.phrase, s.audioBlob, s.audioMime, s.language);
+              }} />
+            );
+          })}
+        </ShortcutRow>
+      )}
+      {predictions && (
+        <ShortcutRow className="corewords-bar predictions" label={t('settings.predictions')}>
+          {suggestions.map((word, i) => {
+            const language = spanish ? 'es' : 'en';
+            const pilot = suggestionPicture(word, spanish);
+            return (
+              <CoreWordButton key={`${word}-${i}`} choice={`prediction:${i}:${word}`} language={language}
+                word={word} pilot={pilot} wordType={classifyWord(word)} onActivate={() => {
+                  if (fillPair({ label: word, phrase: word, emoji: '', language, pilot })) return;
+                  addToken('', word, language, { pilot });
+                  if (autoSpeak) void speakMessage(word, undefined, undefined, language);
+                }} />
+            );
+          })}
+        </ShortcutRow>
+      )}
+    </>
   );
 }

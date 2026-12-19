@@ -101,5 +101,5 @@ export function getPredictions(lastWord: string | null): string[] {
     return NEXT_WORD_PREDICTIONS['__start__'];
   }
   const key = lastWord.toLowerCase().trim();
-  return NEXT_WORD_PREDICTIONS[key] || DEFAULT_PREDICTIONS;
+  return Object.hasOwn(NEXT_WORD_PREDICTIONS, key) ? NEXT_WORD_PREDICTIONS[key] : DEFAULT_PREDICTIONS;
 }

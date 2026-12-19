@@ -1,67 +1,95 @@
-import { useRegisterSW } from 'virtual:pwa-register/react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isSpeaking, useSpeechActive } from '../../hooks/useTTS';
+import { saveMessage } from '../../store/updateMessage';
+
+let registration: Promise<ServiceWorkerRegistration> | undefined;
 
 export function UpdatePrompt() {
   const { t } = useTranslation();
-  const {
-    needRefresh: [needRefresh],
-    updateServiceWorker,
-  } = useRegisterSW({
-    onRegistered(r) {
-      console.log('[FreeVoice] Service Worker registered:', r);
-    },
-    onRegisterError(error) {
-      console.error('[FreeVoice] Service Worker registration error:', error);
-    },
-  });
+  const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
+  const [deferred, setDeferred] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const accepting = useRef(false);
+  const speaking = useSpeechActive();
 
-  if (!needRefresh) return null;
+  useEffect(() => {
+    if (!import.meta.env.PROD || !navigator.serviceWorker) return;
+    let mounted = true;
+    const events = new AbortController();
+    const options = { signal: events.signal };
+    registration ??= navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js');
+    registration.then(reg => {
+      if (!mounted) return;
+      function discover() {
+        const pending = reg.waiting;
+        if (pending && navigator.serviceWorker.controller) setWaiting(pending);
+      }
+      function watchInstall() {
+        reg.installing?.addEventListener('statechange', discover, options);
+        discover();
+      }
+      reg.addEventListener('updatefound', watchInstall, options);
+      watchInstall();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && reg.waiting) {
+          setDeferred(false);
+          discover();
+        }
+      }, options);
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        // Another tab can accept an update. Never reload this one on its behalf.
+        if (!accepting.current) {
+          setWaiting(null);
+          return;
+        }
+        accepting.current = false;
+        setApplying(false);
+        if (isSpeaking() || document.querySelector('[role="dialog"][aria-modal="true"]:not(dialog), dialog[open]') || !saveMessage()) {
+          setFailed(true);
+          return;
+        }
+        window.location.reload();
+      }, options);
+    }).catch(() => { registration = undefined; });
+    return () => {
+      mounted = false;
+      events.abort();
+    };
+  }, []);
 
+  function accept() {
+    if (!waiting || isSpeaking() || accepting.current) return;
+    setFailed(false);
+    if (waiting.state === 'activated' || waiting.state === 'activating') {
+      if (saveMessage()) window.location.reload();
+      else setFailed(true);
+      return;
+    }
+    accepting.current = true;
+    setApplying(true);
+    try {
+      waiting.postMessage({ type: 'SKIP_WAITING' });
+    } catch {
+      accepting.current = false;
+      setApplying(false);
+      setFailed(true);
+    }
+  }
+
+  if (!waiting || deferred) return <div className="sr-only" role="status" aria-live="polite" />;
   return (
-    <div style={{
-      position: 'fixed',
-      bottom: 'calc(72px + env(safe-area-inset-bottom) + 12px)',
-      left: '12px', right: '12px',
-      zIndex: 199,
-      background: '#FFFFFF',
-      border: '1px solid rgba(67,160,71,0.3)',
-      boxShadow: '0 4px 16px rgba(0,0,0,0.10)',
-      borderRadius: '16px',
-      padding: '14px 16px',
-      display: 'flex',
-      alignItems: 'center',
-      gap: '12px',
-    }}>
-      <span style={{ fontSize: '24px' }}>✨</span>
-      <div style={{ flex: 1 }}>
-        <p style={{
-          fontFamily: "'Nunito', sans-serif",
-          fontWeight: 900, fontSize: '14px',
-          color: 'rgba(0,0,0,0.87)', marginBottom: '2px',
-        }}>
-          {t('update.title', 'Update available')}
-        </p>
-        <p style={{
-          fontFamily: "'Nunito', sans-serif",
-          fontWeight: 700, fontSize: '12px',
-          color: 'rgba(0,0,0,0.50)',
-        }}>
-          {t('update.subtitle', 'New symbols and improvements ready')}
-        </p>
+    <div className="update-banner">
+      <div role="status" aria-live="polite">
+        <strong>{t('update.title')}</strong>
+        {failed ? t('update.error') : speaking ? t('update.wait') : t('update.subtitle')}
       </div>
-      <button
-        onClick={() => updateServiceWorker(true)}
-        style={{
-          background: '#43A047', color: 'white',
-          border: 'none', borderRadius: '10px',
-          padding: '8px 14px',
-          fontFamily: "'Nunito', sans-serif",
-          fontWeight: 900, fontSize: '13px',
-          cursor: 'pointer', flexShrink: 0,
-        }}
-      >
-        {t('update.button', 'Update')}
-      </button>
+      <button disabled={applying || speaking} onClick={accept}>{t('update.button')}</button>
+      <button onClick={() => {
+        accepting.current = false;
+        setDeferred(true);
+      }}>{t('update.later')}</button>
     </div>
   );
 }

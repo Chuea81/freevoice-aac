@@ -1,4 +1,7 @@
 import { useState, type CSSProperties } from 'react';
+import ren from './char_028.webp';
+import marcus from './char_029.webp';
+import elena from './char_030.webp';
 
 export interface AvatarProps {
   characterId: string;
@@ -79,7 +82,8 @@ const STYLES: Record<string, CharacterStyle> = {
   char_027: { skin: '#6B3E1F', skinShadow: '#4A2B14', hair: '#241916', hairShadow: '#0D0807', shirt: '#26A69A', hairStyle: 'short-straight', accessory: null, mouth: 'closed', blush: '#8B4040' },
 };
 
-const FALLBACK: CharacterStyle = STYLES.char_001;
+// Bundled by Vite and precached with the shell. Full portraits stay on demand.
+const adultFallbacks: Record<string, string> = { char_028: ren, char_029: marcus, char_030: elena };
 
 function BackHair({ s }: { s: CharacterStyle }) {
   switch (s.hairStyle) {
@@ -361,7 +365,21 @@ function MouthShape({ type }: { type: MouthType }) {
 }
 
 function AvatarSVG({ characterId, size = 80, className, style, 'aria-label': ariaLabel }: AvatarProps) {
-  const s = STYLES[characterId] ?? FALLBACK;
+  if (!Object.hasOwn(STYLES, characterId)) {
+    const source = Object.hasOwn(adultFallbacks, characterId) ? adultFallbacks[characterId] : null;
+    return (
+      <svg viewBox="0 0 112 112" width={size} height={size} className={className} style={style}
+        role="img" aria-label={ariaLabel} aria-hidden={ariaLabel ? undefined : true}>
+        {source ? <image href={source} width="112" height="112" /> : (
+          <g fill="#526c7b">
+            <circle cx="56" cy="35" r="22" />
+            <path d="M10 104Q11 64 56 64T102 104Z" />
+          </g>
+        )}
+      </svg>
+    );
+  }
+  const s = STYLES[characterId];
   const hatCovers = s.accessory === 'cap' || s.accessory === 'beanie';
 
   return (
@@ -429,10 +447,15 @@ function AvatarSVG({ characterId, size = 80, className, style, 'aria-label': ari
   );
 }
 
-export function Avatar({ characterId, size = 80, className, style, 'aria-label': ariaLabel }: AvatarProps) {
+export function Avatar(props: AvatarProps) {
+  // An error belongs to this image only, even if the next selection uses the same slot.
+  return <Portrait key={props.characterId} {...props} />;
+}
+
+function Portrait({ characterId, size = 80, className, style, 'aria-label': ariaLabel }: AvatarProps) {
   const [imageFailed, setImageFailed] = useState(false);
 
-  if (imageFailed) {
+  if (imageFailed || !/^char_\d+$/.test(characterId)) {
     return (
       <AvatarSVG
         characterId={characterId}

@@ -92,7 +92,7 @@ export const useTTSStore = create<TTSState>()(
       kokoroDownloaded: false,
       kokoroDevice: null,
       kokoroLoadingFromCache: false,
-      activeTier: 'kokoro', // Use Kokoro by default (superior quality, works on all devices)
+      activeTier: 'webspeech',
       kokoroVoice: 'af_heart', // Warmest, most natural — best default for a child's AAC
       webSpeechVoiceURI: null,
       personalVoiceAvailable: false,
@@ -146,6 +146,10 @@ export const useTTSStore = create<TTSState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {
+          // Older versions defaulted to Kokoro before a download was chosen.
+          if (state.activeTier === 'kokoro' && (state.kokoroDeclined || !state.kokoroDownloaded)) {
+            state.setActiveTier('webspeech');
+          }
           state.setHydrated(true);
         }
       },

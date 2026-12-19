@@ -1,5 +1,11 @@
 {
   "speech": {
+    "playbackFailed": "Nie udało się odtworzyć dźwięku.",
+    "retryPlayback": "Spróbuj ponownie",
+    "showMessage": "Pokaż wiadomość",
+    "messageDialog": "Wiadomość dużym drukiem",
+    "closeMessage": "Zamknij wiadomość",
+    "dismissFailure": "Zamknij powiadomienie o dźwięku",
     "speak": "SPEAK",
     "undo": "CLEAR",
     "clear": "CLEAR",
@@ -35,6 +41,7 @@
     "hug": "Hug"
   },
   "settings": {
+    "noAvatar": "No avatar selected",
     "title": "Settings",
     "voice": "Voice",
     "aiVoices": "AI Voices",
@@ -123,6 +130,11 @@
     "cancel": "Cancel"
   },
   "onboarding": {
+    "startTalking": "Start talking",
+    "setup": "Personalize FreeVoice",
+    "intro": "Tap a picture to say what you want.",
+    "later": "You can personalize later in Settings.",
+    "optional": "Your name and avatar are optional.",
     "welcome": "Welcome to FreeVoice!",
     "tagline": "Free communication for every child",
     "nameLabel": "What's your name?",
@@ -130,7 +142,7 @@
     "next": "Next",
     "back": "Back",
     "chooseCharacter": "Choose a character",
-    "characterSubtitle": "Pick the character that looks most like {{name}}.\nThey'll appear on emotion symbols throughout the app.",
+    "characterSubtitle": "Your avatar appears beside your message. The pictures on your board stay the same.",
     "allSet": "You're all set!",
     "tips": "Tap symbols to build sentences. Tap SPEAK to say them aloud.\n\nTriple-tap the top-right corner for parent settings.",
     "tip1": "🔊 Tap any card to speak",
@@ -138,7 +150,7 @@
     "tip3": "🔒 Triple-tap top-right for settings",
     "startWith": "Start with {{name}}",
     "startApp": "Start FreeVoice",
-    "skipCharacter": "Skip — use standard symbols"
+    "skipCharacter": "No avatar"
   },
   "addSymbol": {
     "title": "Add Symbol",

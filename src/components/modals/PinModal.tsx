@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useParentStore, type PinMode } from '../../store/parentStore';
@@ -16,20 +16,9 @@ function initialStep(mode: PinMode): Step {
   return 'verify';
 }
 
-export function PinModal() {
-  const showPinModal = useParentStore((s) => s.showPinModal);
-  const pinMode = useParentStore((s) => s.pinMode);
-
-  // Mount a brand-new dialog for every opening and every mode. Its digits/step
-  // state must never survive into the next session: the auto-advance effect
-  // below acts on whatever 4 digits it holds, so a PIN left over from a
-  // previous unlock would auto-verify when the dialog reopened in another mode
-  // (e.g. unlock → Factory Reset) and run that action without asking.
-  if (!showPinModal) return null;
-  return <PinDialog key={pinMode} pinMode={pinMode} />;
-}
-
-function PinDialog({ pinMode }: { pinMode: PinMode }) {
+// Mounted anew for each operation. No digits survive closing or changing modes.
+export function PinModal({ pinMode }: { pinMode: PinMode }) {
+  const unlock = useParentStore((s) => s.unlock);
   const closePinModal = useParentStore((s) => s.closePinModal);
   const setPin = useParentStore((s) => s.setPin);
   const verifyPin = useParentStore((s) => s.verifyPin);
@@ -37,7 +26,6 @@ function PinDialog({ pinMode }: { pinMode: PinMode }) {
   const runPendingAction = useParentStore((s) => s.runPendingAction);
   const { t } = useTranslation();
 
-  // Fresh per session (see PinModal above), so these start clean every time.
   const [step, setStep] = useState<Step>(() => initialStep(pinMode));
   const [digits, setDigits] = useState('');
   const [savedNewPin, setSavedNewPin] = useState('');
@@ -53,52 +41,45 @@ function PinDialog({ pinMode }: { pinMode: PinMode }) {
     setDigits((prev) => prev.slice(0, -1));
   }, []);
 
-  // Auto-advance when 4 digits are entered. Each step does its own work:
-  //   verify → verifyPin → advance or error
-  //   enter  → remember digits → advance to confirm
-  //   confirm → compare against savedNewPin → setPin or error
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (digits.length !== 4) return;
-
-    if (step === 'verify') {
-      verifyPin(digits).then((ok) => {
+    let current = true;
+    const submit = async () => {
+      if (step === 'verify') {
+        const ok = await verifyPin(digits);
+        if (!current) return;
         if (!ok) {
           setError(t('pin.wrong', 'Wrong PIN'));
           setDigits('');
-          return;
-        }
-        // unlock: verifyPin already closed the modal via isUnlocked.
-        // remove: wipe PIN + disable lock.
-        // change: advance to enter-new-PIN step.
-        // confirm: authorize one queued sensitive action (e.g. Factory Reset).
-        if (pinMode === 'remove') {
-          clearPin();
         } else if (pinMode === 'change') {
           setDigits('');
           setStep('enter');
+        } else if (pinMode === 'remove') {
+          await clearPin();
         } else if (pinMode === 'confirm') {
           runPendingAction();
+        } else if (pinMode === 'unlock') {
+          unlock();
         }
-      });
-      return;
-    }
-
-    if (step === 'enter') {
-      setSavedNewPin(digits);
-      setDigits('');
-      setStep('confirm');
-      return;
-    }
-
-    if (step === 'confirm') {
-      if (digits !== savedNewPin) {
+      } else if (step === 'enter') {
+        setSavedNewPin(digits);
+        setDigits('');
+        setStep('confirm');
+      } else if (digits !== savedNewPin) {
         setError(t('pin.mismatch', 'PINs do not match'));
         setDigits('');
-        return;
+      } else {
+        await setPin(savedNewPin);
       }
-      setPin(savedNewPin);
-    }
-  }, [digits, step, pinMode, verifyPin, clearPin, setPin, runPendingAction, savedNewPin, t]);
+    };
+    void submit().catch(() => {
+      if (current) {
+        setError(t('pin.failed', 'Could not complete the PIN check. Please try again.'));
+        setDigits('');
+      }
+    });
+    return () => { current = false; };
+  }, [digits, step, pinMode, verifyPin, clearPin, setPin, unlock, runPendingAction, savedNewPin, t]);
 
   const dialogRef = useModalA11y(true, closePinModal);
 
@@ -109,25 +90,37 @@ function PinDialog({ pinMode }: { pinMode: PinMode }) {
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) closePinModal(); }}>
-      <div className="pin-modal" ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
-        <h2 className="pin-title">{title}</h2>
-        <p className="pin-subtitle">{subtitle}</p>
+      <div className="pin-modal" ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} aria-describedby="pin-instruction" tabIndex={-1}
+        onKeyDown={(event) => {
+          if (event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing) return;
+          if (event.key !== 'Backspace' && !/^[0-9]$/.test(event.key)) return;
+          event.preventDefault();
+          if (event.repeat || digits.length === 4) return;
+          if (event.key === 'Backspace') handleBackspace();
+          else handleDigit(event.key);
+        }}
+      >
+        <div className="pin-instructions">
+          <h2 className="pin-title">{title}</h2>
+          <p className="pin-subtitle" id="pin-instruction">{subtitle}</p>
 
-        {/* Dot indicators */}
-        <div className="pin-dots">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className={`pin-dot${i < digits.length ? ' filled' : ''}`} />
-          ))}
+          {/* Dot indicators */}
+          <div className="pin-dots" role="status">
+            <span className="sr-only">{title} · {digits.length} / 4</span>
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className={`pin-dot${i < digits.length ? ' filled' : ''}`} />
+            ))}
+          </div>
+
+          {error && <p className="pin-error" role="alert">{error}</p>}
+
+          {showForgotWarning && (
+            <p className="pin-subtitle" style={{ marginTop: 8, fontSize: 12, color: 'var(--danger, #b45309)' }}>
+              {t('pin.forgotWarning', '⚠️ If you forget your PIN, you will need to clear the app data to reset it.')}
+            </p>
+          )}
+
         </div>
-
-        {error && <p className="pin-error">{error}</p>}
-
-        {showForgotWarning && (
-          <p className="pin-subtitle" style={{ marginTop: 8, fontSize: 12, color: '#b45309' }}>
-            {t('pin.forgotWarning', '⚠️ If you forget your PIN, you will need to clear the app data to reset it.')}
-          </p>
-        )}
-
         {/* Numpad */}
         <div className="pin-keypad">
           {['1','2','3','4','5','6','7','8','9','','0','⌫'].map((key) => (
@@ -138,6 +131,7 @@ function PinDialog({ pinMode }: { pinMode: PinMode }) {
                 if (key === '⌫') handleBackspace();
                 else if (key) handleDigit(key);
               }}
+              aria-label={key === '⌫' ? t('pin.backspace', 'Backspace') : undefined}
               disabled={key === ''}
             >
               {key}

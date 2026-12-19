@@ -1,3 +1,7 @@
+import { draftPicture } from '../../data/pilotPictures';
+import { useSettingsStore } from '../../store/settingsStore';
+import { PilotImage } from '../PilotImage';
+import { useTranslation } from 'react-i18next';
 import { useFirstThenStore, type FirstThenSlot, type FirstThenToken } from '../../store/firstThenStore';
 import { useCharacterStore } from '../../store/characterStore';
 import { useUserProfileStore } from '../../store/userProfileStore';
@@ -5,7 +9,7 @@ import { useTouchDelay } from '../../hooks/useTouchDelay';
 import { Avatar } from '../Avatar/Avatar';
 
 interface SlotProps {
-  label: 'FIRST' | 'THEN';
+  label: string;
   slot: FirstThenSlot;
   token: FirstThenToken | null;
   active: boolean;
@@ -13,8 +17,12 @@ interface SlotProps {
 }
 
 function Slot({ label, token, active, onActivate }: SlotProps) {
+  const { t } = useTranslation();
   const delayProps = useTouchDelay(onActivate);
   const filled = token !== null;
+  const healthPictures = useSettingsStore(s => s.healthPictures);
+  const image = token?.imageUrl || (healthPictures && token?.picture
+    ? `${import.meta.env.BASE_URL}symbols/health/${token.picture}.svg` : null);
   return (
     <button
       type="button"
@@ -22,26 +30,23 @@ function Slot({ label, token, active, onActivate }: SlotProps) {
       {...delayProps}
       aria-label={
         filled
-          ? `${label} slot: ${token!.label}. Tap to clear and re-select.`
-          : `${label} slot, empty. Tap a symbol to fill.`
+          ? t('speech.filledSlot', { label, word: token.label })
+          : t('speech.emptySlot', { label })
       }
     >
       <span className="ft-slot-caption">{label}</span>
-      <div className="ft-slot-body">
+      <div className="ft-slot-body" data-picture-id={token?.pictureId}>
         {filled ? (
-          token!.imageUrl ? (
-            <img
-              className="ft-slot-image"
-              src={token!.imageUrl}
-              alt={token!.label}
-              loading="lazy"
-              decoding="async"
-            />
-          ) : (
-            <span className="ft-slot-emoji" aria-hidden="true">{token!.emoji || '•'}</span>
-          )
+          <PilotImage picture={draftPicture(token)} pictureId={image ? undefined : token.pictureId} className="ft-slot-image">
+            {image ? (
+              <img className="ft-slot-image" src={image} alt={token!.label}
+                loading="lazy" decoding="async" />
+            ) : (
+              <span className="ft-slot-emoji" aria-hidden="true">{token!.emoji || '•'}</span>
+            )}
+          </PilotImage>
         ) : (
-          <span className="ft-slot-placeholder">Tap a symbol</span>
+          <span className="ft-slot-placeholder">{t('speech.tap')}</span>
         )}
       </div>
       {filled && <span className="ft-slot-label">{token!.label}</span>}
@@ -50,6 +55,7 @@ function Slot({ label, token, active, onActivate }: SlotProps) {
 }
 
 export function FirstThenPanel() {
+  const { t } = useTranslation();
   const firstSlot = useFirstThenStore((s) => s.firstSlot);
   const thenSlot = useFirstThenStore((s) => s.thenSlot);
   const activeSlot = useFirstThenStore((s) => s.activeSlot);
@@ -60,8 +66,8 @@ export function FirstThenPanel() {
 
   const prompt = preferredName
     ? activeSlot === 'then'
-      ? `${preferredName}, what comes next?`
-      : `${preferredName}, what do you want first?`
+      ? t('speech.promptNext', { name: preferredName })
+      : t('speech.promptFirst', { name: preferredName })
     : null;
 
   const onFirstTap = () => {
@@ -81,10 +87,10 @@ export function FirstThenPanel() {
     <div
       className="first-then-panel"
       role="group"
-      aria-label={prompt ?? 'First, then sentence builder'}
+      aria-label={prompt ?? t('speech.firstThen')}
     >
       <Slot
-        label="FIRST"
+        label={t('speech.first')}
         slot="first"
         token={firstSlot}
         active={activeSlot === 'first'}
@@ -96,11 +102,11 @@ export function FirstThenPanel() {
             <Avatar characterId={selectedCharacterId} size={48} />
           </div>
         )}
-        <span className="ft-connector-word">then</span>
+        <span className="ft-connector-word">{t('speech.then')}</span>
         <span className="ft-connector-arrow">→</span>
       </div>
       <Slot
-        label="THEN"
+        label={t('speech.then')}
         slot="then"
         token={thenSlot}
         active={activeSlot === 'then'}

@@ -1,5 +1,19 @@
 {
+  "boardTheme": {
+    "title": "Aussehen der Tafel",
+    "classic": "Klassisch",
+    "ocean": "Ozean",
+    "hint": "Wähle ein Design. Deine Wörter, Bilder und deine Stimme bleiben gleich.",
+    "error": "Speichern fehlgeschlagen. Das bisherige Design bleibt aktiv. Wähle erneut ein Design."
+  },
+  "previewPhrase": "Ich möchte bitte in den Park gehen.",
   "speech": {
+    "playbackFailed": "Der Ton konnte nicht abgespielt werden.",
+    "retryPlayback": "Erneut versuchen",
+    "showMessage": "Nachricht zeigen",
+    "messageDialog": "Nachricht in Großschrift",
+    "closeMessage": "Nachricht schließen",
+    "dismissFailure": "Audiohinweis schließen",
     "speak": "SPRECHEN",
     "undo": "RÜCKGÄNGIG",
     "clear": "LÖSCHEN",
@@ -40,6 +54,7 @@
     "hug": "Umarmung"
   },
   "settings": {
+    "noAvatar": "Kein Avatar",
     "title": "Einstellungen",
     "voice": "Stimme",
     "aiVoices": "KI-Stimmen",
@@ -140,6 +155,11 @@
     "translateGuide": "Sieh dir die Übersetzungsanleitung auf GitHub an"
   },
   "onboarding": {
+    "startTalking": "Jetzt sprechen",
+    "setup": "FreeVoice anpassen",
+    "intro": "Tippe auf ein Bild, um zu sagen, was du möchtest.",
+    "later": "Du kannst FreeVoice später in den Einstellungen anpassen.",
+    "optional": "Name und Avatar sind freiwillig.",
     "welcome": "Willkommen bei FreeVoice!",
     "tagline": "Kostenlose Kommunikation für jedes Kind",
     "nameLabel": "Wie heißt du?",
@@ -147,7 +167,7 @@
     "next": "Weiter",
     "back": "Zurück",
     "chooseCharacter": "Wähle einen Charakter",
-    "characterSubtitle": "Wähle den Charakter, der {{name}} am ähnlichsten sieht.\nEr erscheint bei den Emotionssymbolen in der App.",
+    "characterSubtitle": "Dein Avatar erscheint neben deiner Nachricht. Die Bilder auf der Tafel bleiben gleich.",
     "allSet": "Alles bereit!",
     "tips": "Tippe auf Symbole, um Sätze zu bilden. Tippe auf SPRECHEN, um sie laut zu sagen.\n\nDreimal oben rechts tippen für Einstellungen.",
     "tip1": "🔊 Tippe auf eine Karte zum Sprechen",
@@ -155,7 +175,7 @@
     "tip3": "🔒 Dreimal oben rechts tippen für Einstellungen",
     "startWith": "Starten mit {{name}}",
     "startApp": "FreeVoice Starten",
-    "skipCharacter": "Überspringen — Standardsymbole verwenden",
+    "skipCharacter": "Kein Avatar",
     "yourChild": "dein Kind"
   },
   "addSymbol": {

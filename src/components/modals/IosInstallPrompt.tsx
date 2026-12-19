@@ -49,7 +49,7 @@ export function IosInstallPrompt() {
   return (
     <div className="ios-install-banner">
       <div className="ios-install-content">
-        <span className="ios-install-icon">📲</span>
+        <span className="ios-install-icon" aria-hidden="true">📲</span>
         <div className="ios-install-text">
           <strong>{t('install.title', 'Add FreeVoice to Home Screen')}</strong>
           <span className="ios-install-sub">
@@ -57,7 +57,7 @@ export function IosInstallPrompt() {
           </span>
         </div>
       </div>
-      <button className="ios-install-close" onClick={handleDismiss}>✕</button>
+      <button className="ios-install-close" aria-label={t('install.dismiss')} onClick={handleDismiss}>✕</button>
     </div>
   );
 }

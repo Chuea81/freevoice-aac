@@ -1,175 +1,125 @@
-import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useEffect, useRef, useState } from 'react';
 import { useCharacterStore } from '../../store/characterStore';
-import type { Gender, SkinTone } from '../../types/character';
 import { Avatar } from '../Avatar/Avatar';
 
 interface Props {
-  onSelect: (characterId: string) => void;
+  onSaved?: () => void;
   showSkipOption?: boolean;
 }
 
-const GENDER_OPTIONS: { value: Gender | 'all'; label: string; icon: string }[] = [
-  { value: 'all',     label: 'All',     icon: '👥' },
-  { value: 'boy',     label: 'Boy',     icon: '👦' },
-  { value: 'girl',    label: 'Girl',    icon: '👧' },
-  { value: 'neutral', label: 'Neutral', icon: '🧒' },
-];
+const groups = ['all', 'adults', 'boy', 'girl', 'neutral'] as const;
+const tones = [
+  ['all', 'linear-gradient(135deg,#FDDBB4,#8B4513)'],
+  ['light', '#FDDBB4'],
+  ['medium-light', '#E8A87C'],
+  ['medium', '#C68642'],
+  ['medium-dark', '#8D5524'],
+  ['dark', '#4A2512'],
+] as const;
 
-const SKIN_TONE_OPTIONS: { value: SkinTone | 'all'; label: string; swatch: string }[] = [
-  { value: 'all',          label: 'All',          swatch: 'linear-gradient(135deg,#FDDBB4,#8B4513)' },
-  { value: 'light',        label: 'Light',        swatch: '#FDDBB4' },
-  { value: 'medium-light', label: 'Medium Light', swatch: '#E8A87C' },
-  { value: 'medium',       label: 'Medium',       swatch: '#C68642' },
-  { value: 'medium-dark',  label: 'Medium Dark',  swatch: '#8D5524' },
-  { value: 'dark',         label: 'Dark',         swatch: '#4A2512' },
-];
+export function CharacterPicker({ onSaved, showSkipOption }: Props) {
+  const { t, i18n } = useTranslation();
+  const { characters, selectedCharacterId, setSelectedCharacter, manifestLoaded } = useCharacterStore();
+  const [failed, setFailed] = useState(false);
+  const [tone, setTone] = useState<typeof tones[number][0]>('all');
+  const [group, setGroup] = useState<typeof groups[number]>(() =>
+    characters.some(c => c.id === selectedCharacterId && c.ageGroup === 'adult') ? 'adults' : 'all');
+  const all = useRef<HTMLButtonElement>(null);
+  const picker = useRef<HTMLDivElement>(null);
+  const inline = Boolean(onSaved);
+  useEffect(() => {
+    if (!inline) return;
+    const current = picker.current?.querySelector<HTMLButtonElement>('.character-filter[aria-pressed=true]');
+    current?.focus({ preventScroll: true });
+    picker.current?.scrollIntoView({ block: 'start' });
+  }, [inline]);
 
-export function CharacterPicker({ onSelect, showSkipOption }: Props) {
-  const { characters, selectedCharacterId } = useCharacterStore();
-  const [skinFilter, setSkinFilter] = useState<SkinTone | 'all'>('all');
-  const [genderFilter, setGenderFilter] = useState<Gender | 'all'>('all');
+  const onSelect = (id: string | null) => {
+    const saved = setSelectedCharacter(id);
+    setFailed(!saved);
+    if (saved) onSaved?.();
+  };
 
-  const filtered = useMemo(() => {
-    return characters.filter(c => {
-      if (skinFilter !== 'all' && c.skinTone !== skinFilter) return false;
-      if (genderFilter !== 'all' && c.gender !== genderFilter) return false;
-      return true;
-    });
-  }, [characters, skinFilter, genderFilter]);
+  const filtered = characters.filter(c => {
+    if (tone !== 'all' && c.skinTone !== tone) return false;
+    if (group === 'adults') return c.ageGroup === 'adult';
+    return group === 'all' || c.gender === group;
+  });
+  const skip = showSkipOption && (
+    <button type="button" className="character-skip" aria-pressed={!selectedCharacterId}
+      onClick={() => onSelect(null)}>
+      {!selectedCharacterId && <span aria-hidden="true">✓ </span>}
+      {t('onboarding.skipCharacter')}
+    </button>
+  );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-
-      {/* Gender filter */}
-      <div>
-        <p style={{
-          fontFamily: "var(--font-body)", fontSize: '11px', fontWeight: 900,
-          letterSpacing: '2px', textTransform: 'uppercase',
-          color: 'rgba(0,0,0,0.38)', marginBottom: '10px',
-        }}>Show</p>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {GENDER_OPTIONS.map(opt => (
-            <button
-              key={opt.value}
-              onClick={() => setGenderFilter(opt.value as Gender | 'all')}
-              style={{
-                background: genderFilter === opt.value ? 'rgba(67,160,71,0.10)' : 'rgba(0,0,0,0.03)',
-                border: `1px solid ${genderFilter === opt.value ? 'rgba(67,160,71,0.35)' : 'rgba(0,0,0,0.08)'}`,
-                borderRadius: '100px', padding: '8px 18px',
-                display: 'flex', alignItems: 'center', gap: '6px',
-                cursor: 'pointer', fontFamily: "var(--font-body)",
-                fontSize: '13px', fontWeight: 800,
-                color: genderFilter === opt.value ? '#2E7D32' : 'rgba(0,0,0,0.55)',
-              }}
-            >
-              <span>{opt.icon}</span>{opt.label}
+    <div className="character-picker" ref={picker}>
+      <div role="group" aria-label={t('onboarding.show')}>
+        <p>{t('onboarding.show')}</p>
+        <div className="character-options">
+          {groups.map(value => (
+            <button type="button" key={value} ref={value === 'all' ? all : undefined}
+              className="character-filter" aria-pressed={group === value}
+              onClick={() => setGroup(value)}>
+              {t(`onboarding.filters.${value}`)}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Skin tone filter */}
-      <div>
-        <p style={{
-          fontFamily: "var(--font-body)", fontSize: '11px', fontWeight: 900,
-          letterSpacing: '2px', textTransform: 'uppercase',
-          color: 'rgba(0,0,0,0.38)', marginBottom: '10px',
-        }}>Skin Tone</p>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {SKIN_TONE_OPTIONS.map(opt => (
-            <button
-              key={opt.value}
-              onClick={() => setSkinFilter(opt.value as SkinTone | 'all')}
-              title={opt.label}
-              style={{
-                width: '40px', height: '40px', borderRadius: '50%',
-                background: opt.swatch,
-                border: `3px solid ${skinFilter === opt.value ? '#43A047' : 'rgba(0,0,0,0.12)'}`,
-                cursor: 'pointer',
-                transform: skinFilter === opt.value ? 'scale(1.15)' : 'scale(1)',
-                position: 'relative',
-              }}
-            >
-              {opt.value === 'all' && (
-                <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px' }}>🌍</span>
-              )}
+      <div role="group" aria-label={t('settings.skinTone')}>
+        <p>{t('settings.skinTone')}</p>
+        <div className="character-options">
+          {tones.map(([value, color]) => (
+            <button type="button" key={value} onClick={() => setTone(value)}
+              title={t(`onboarding.filters.${value}`)} aria-label={t(`onboarding.filters.${value}`)}
+              className="character-tone" aria-pressed={tone === value} style={{ background: color }}>
+              {value === 'all' && <span aria-hidden="true">{t('onboarding.filters.all')}</span>}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Character grid */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
-        gap: '12px', maxHeight: '400px', overflowY: 'auto', padding: '4px 2px',
-      }}>
-        {filtered.length === 0 ? (
-          <div style={{
-            gridColumn: '1/-1', textAlign: 'center', padding: '40px',
-            color: 'rgba(0,0,0,0.35)', fontFamily: "var(--font-body)", fontWeight: 700,
-          }}>
-            No characters match these filters yet. More are being added!
+      {/* Setup keeps navigation below its scrolling grid. On profile pages the list can be long. */}
+      {inline && skip}
+      <div className="character-grid" key={group + tone}>
+        {filtered.length === 0 && (
+          <div className="character-empty" role="status">
+            {!manifestLoaded ? t('common.loading') : t('onboarding.noneFound')}
+            {(group !== 'all' || tone !== 'all') && (
+              <button type="button" className="character-filter" onClick={() => {
+                setGroup('all');
+                setTone('all');
+                all.current?.focus();
+              }}>{t('onboarding.resetFilters')}</button>
+            )}
           </div>
-        ) : (
-          filtered.map(char => {
-            const isSelected = selectedCharacterId === char.id;
-            return (
-              <button
-                key={char.id}
-                onClick={() => onSelect(char.id)}
-                style={{
-                  background: isSelected ? 'rgba(67,160,71,0.10)' : '#FFFFFF',
-                  border: `2px solid ${isSelected ? '#43A047' : 'rgba(0,0,0,0.08)'}`,
-                  borderRadius: '18px', padding: '12px 8px 10px',
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px',
-                  cursor: 'pointer', position: 'relative', overflow: 'hidden',
-                  transform: isSelected ? 'scale(1.04)' : 'scale(1)',
-                }}
-              >
-                {isSelected && (
-                  <div style={{
-                    position: 'absolute', top: '8px', right: '8px',
-                    width: '20px', height: '20px', borderRadius: '50%',
-                    background: '#43A047', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: '11px', fontWeight: 900, color: 'white',
-                  }}>✓</div>
-                )}
-                <Avatar
-                  characterId={char.id}
-                  size={80}
-                  aria-label={char.description}
-                  style={{
-                    borderRadius: '14px',
-                    background: '#F5F7F5',
-                    display: 'block',
-                  }}
-                />
-                <span style={{
-                  fontFamily: "var(--font-body)", fontSize: '12px', fontWeight: 900,
-                  color: isSelected ? '#2E7D32' : 'rgba(0,0,0,0.70)', textAlign: 'center', lineHeight: 1.2,
-                }}>
-                  {char.name}
-                </span>
-              </button>
-            );
-          })
         )}
+        {filtered.map(char => {
+          const selected = selectedCharacterId === char.id;
+          const adult = char.ageGroup === 'adult';
+          const description = adult ? t('onboarding.portraits.' + char.id, char.description)
+            : i18n.resolvedLanguage === 'en' ? char.description : t('onboarding.filters.' + char.gender);
+          return (
+            <button type="button" key={char.id} data-character={char.id} className="character-choice"
+              aria-label={char.name + ' · ' + description}
+              aria-pressed={selected} onClick={() => onSelect(char.id)}>
+              {selected && <b aria-hidden="true">✓</b>}
+              <Avatar characterId={char.id} size={80} />
+              <span>{char.name}</span>
+              {adult && group !== 'adults' && <small>{t('onboarding.adultLabel')}</small>}
+            </button>
+          );
+        })}
       </div>
-
-      {showSkipOption && (
-        <button
-          onClick={() => onSelect('none')}
-          style={{
-            background: 'transparent', border: 'none',
-            color: 'rgba(0,0,0,0.35)', fontFamily: "var(--font-body)",
-            fontSize: '13px', fontWeight: 700, cursor: 'pointer', padding: '8px',
-            textDecoration: 'underline', alignSelf: 'center',
-          }}
-        >
-          Skip — use standard symbols
-        </button>
+      {failed && (
+        <div role="alert" className="character-save-error" ref={node => node?.scrollIntoView({ block: 'nearest' })}>
+          {t('onboarding.avatarSaveFailed')}
+        </div>
       )}
+      {!inline && skip}
     </div>
   );
 }

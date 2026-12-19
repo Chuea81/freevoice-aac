@@ -1,8 +1,13 @@
+import type { PilotPicture } from '../data/pilotPictures';
 import { create } from 'zustand';
 
 export interface FirstThenToken {
+  pilot?: PilotPicture;
+  pictureId?: string;
+  picture?: string;
   emoji: string;
   label: string;
+  language: string;
   phrase: string;
   imageUrl: string | null;
 }
@@ -14,76 +19,50 @@ interface FirstThenState {
   firstSlot: FirstThenToken | null;
   thenSlot: FirstThenToken | null;
   activeSlot: FirstThenSlot;
+  lastFilled: FirstThenSlot | null;
 
   toggleMode: () => void;
   setMode: (on: boolean) => void;
   fillActive: (token: FirstThenToken) => { filled: FirstThenSlot; bothFilled: boolean };
   clearSlot: (slot: FirstThenSlot) => void;
-  clearActive: () => void;
+  clearLast: () => void;
   clearBoth: () => void;
   setActiveSlot: (slot: FirstThenSlot) => void;
 }
 
+const emptyPair = {
+  firstSlot: null, thenSlot: null, activeSlot: 'first' as const, lastFilled: null,
+};
+
 export const useFirstThenStore = create<FirstThenState>((set, get) => ({
   mode: false,
-  firstSlot: null,
-  thenSlot: null,
-  activeSlot: 'first',
+  ...emptyPair,
+  toggleMode: () => get().setMode(!get().mode),
+  setMode: mode => set({ mode, ...emptyPair }),
 
-  toggleMode: () => set((s) => ({
-    mode: !s.mode,
-    firstSlot: null,
-    thenSlot: null,
-    activeSlot: 'first',
-  })),
-
-  setMode: (on) => set({
-    mode: on,
-    firstSlot: null,
-    thenSlot: null,
-    activeSlot: 'first',
-  }),
-
-  fillActive: (token) => {
+  fillActive: token => {
     const { activeSlot, firstSlot, thenSlot } = get();
-    if (activeSlot === 'first') {
-      const newThenSlot = thenSlot;
-      const bothFilled = newThenSlot !== null;
-      set({
-        firstSlot: token,
-        activeSlot: bothFilled ? 'first' : 'then',
-      });
-      return { filled: 'first', bothFilled };
-    } else {
-      const newFirstSlot = firstSlot;
-      const bothFilled = newFirstSlot !== null;
-      set({
-        thenSlot: token,
-        activeSlot: bothFilled ? 'then' : 'first',
-      });
-      return { filled: 'then', bothFilled };
-    }
+    const first = activeSlot === 'first';
+    const bothFilled = Boolean(first ? thenSlot : firstSlot);
+    set({
+      firstSlot: first ? token : firstSlot,
+      thenSlot: first ? thenSlot : token,
+      activeSlot: bothFilled ? activeSlot : first ? 'then' : 'first',
+      lastFilled: activeSlot,
+    });
+    return { filled: activeSlot, bothFilled };
   },
 
-  clearSlot: (slot) => set((s) => ({
+  clearSlot: slot => set(s => ({
     firstSlot: slot === 'first' ? null : s.firstSlot,
     thenSlot: slot === 'then' ? null : s.thenSlot,
+    lastFilled: slot === 'first' ? (s.thenSlot && 'then') : (s.firstSlot && 'first'),
     activeSlot: slot,
   })),
-
-  clearActive: () => set((s) => {
-    const target = s.activeSlot;
-    return {
-      firstSlot: target === 'first' ? null : s.firstSlot,
-      thenSlot: target === 'then' ? null : s.thenSlot,
-    };
-  }),
-
-  clearBoth: () => set({
-    firstSlot: null,
-    thenSlot: null,
-    activeSlot: 'first',
-  }),
-
-  setActiveSlot: (slot) => set({ activeSlot: slot }),
+  clearLast: () => {
+    const { lastFilled, clearSlot } = get();
+    if (lastFilled) clearSlot(lastFilled);
+  },
+  clearBoth: () => set(emptyPair),
+  setActiveSlot: activeSlot => set({ activeSlot }),
 }));

@@ -3,6 +3,12 @@
  * Used by useTTS and VoiceSelector for the three-tier voice system.
  */
 
+// Android devices can report en_US while browsers elsewhere return en-US.
+// Compare only the primary subtag, keeping the original device voice intact.
+export function primarySpeechLanguage(tag?: string): string {
+  return tag?.split(/[-_]/, 1)[0].toLowerCase() ?? '';
+}
+
 /**
  * Apple Personal Voice appears in speechSynthesis.getVoices() on iOS 17+.
  * Identified by name containing "Personal Voice" or voiceURI matching
@@ -42,7 +48,7 @@ export interface ClassifiedVoice {
 
 export function classifyWebSpeechVoices(voices: SpeechSynthesisVoice[]): ClassifiedVoice[] {
   return voices
-    .filter((v) => v.lang.startsWith('en'))
+    .filter((v) => primarySpeechLanguage(v.lang) === 'en')
     .map((v) => {
       const isPersonal = !!detectPersonalVoice([v]);
       const isHighQuality = isHighQualityIOSVoice(v);
@@ -90,13 +96,17 @@ export function classifyWebSpeechVoices(voices: SpeechSynthesisVoice[]): Classif
  * CRITICAL: On iOS, Web Speech API is locked until a user gesture fires.
  * Call this on the first touchstart event or speech will silently fail.
  */
+let unlockScheduled = false;
+
 export function unlockIOSSpeech(): void {
-  if (typeof window === 'undefined') return;
-  const unlock = () => {
-    const utterance = new SpeechSynthesisUtterance('');
-    utterance.volume = 0;
-    window.speechSynthesis.speak(utterance);
-    window.removeEventListener('touchstart', unlock);
-  };
-  window.addEventListener('touchstart', unlock, { once: true });
+  if (unlockScheduled || typeof window === 'undefined' || !window.speechSynthesis ||
+      typeof SpeechSynthesisUtterance !== 'function') return;
+  unlockScheduled = true;
+  window.addEventListener('touchstart', () => {
+    try {
+      const utterance = new SpeechSynthesisUtterance('');
+      utterance.volume = 0;
+      window.speechSynthesis.speak(utterance);
+    } catch { /* Silent priming may be unavailable. */ }
+  }, { once: true });
 }

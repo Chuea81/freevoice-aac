@@ -1,31 +1,20 @@
-# Adding New Characters to FreeVoice
+# FreeVoice character art
 
-## File Requirements
+Use a unique, permanent ID for each portrait. Backups store this ID. Keep the existing IDs and manifest order when adding options. A name can belong to several characters.
 
-For each new character, you need:
-1. A preview image: `preview/char_NNN.png` — 200x200px
-2. One image per supported symbol, named exactly as listed below
+| Asset | Path under this directory | Format |
+| --- | --- | --- |
+| Picker and profile | `preview/char_NNN.webp` | Square WebP |
+| Expression | `symbols/char_NNN/emotions/label.webp` | 500 × 500 WebP with alpha |
 
-## Naming Convention
+Follow the 24 labels in [characterUtils](../../src/utils/characterUtils.ts) in lowercase, using underscores between words. The active Feelings board keeps its own pictures. Age group and presentation describe illustrations only. Never derive either from a user profile.
 
-Files must be lowercase with underscores:
-- happy.png, sad.png, angry.png, scared.png, tired.png
-- sick.png, bored.png, love.png, frustrated.png, good.png
-- worried.png, excited.png, nervous.png, calm.png
-- confused.png, surprised.png, proud.png, lonely.png
-- embarrassed.png, hurt_feelings.png, shy.png
-- silly.png, grateful.png, disappointed.png
+## Adult characters
 
-## Image Specifications
+FreeVoice uses three original illustrations made with the built-in OpenAI image generation tool. [Approved source art, credits and exact prompts](../../docs/aac-review/design/adults/prompts.md) are stored outside the app. Review [all 72 expressions](../../docs/aac-review/design/adults/expressions.png) before replacing any assets.
 
-- Format: PNG with transparent background
-- Size: 500x500px (displayed at 52-96px)
-- Style: Full color, expressive, appropriate for children ages 3-12
-- Consistent: Same character, same clothing, same art style across all emotions
+- `char_028` is Ren, a younger adult with a neutral presentation.
+- `char_029` is Marcus, a middle-aged adult. The existing child Marcus remains `char_011`.
+- `char_030` is Elena, an older adult.
 
-## Adding a Character
-
-1. Add image files to `public/characters/symbols/char_NNN/emotions/`
-2. Add preview image to `public/characters/preview/char_NNN.png`
-3. Add entry to `public/characters/manifest.json`
-4. Run the app and test the character picker
+Run `node scripts/build-adult-avatars.mjs` from the repository root to rebuild these assets from the approved sources. The app caches full portraits on demand. It bundles a separate 112 px copy of each adult in [Avatar](../../src/components/Avatar/) to keep the chosen face available offline. Do not deploy the source sprite sheets.

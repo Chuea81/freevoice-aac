@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useModalA11y } from '../../hooks/useModalA11y';
 import { useBoardStore } from '../../store/boardStore';
 import { type Board as DbBoard, type Symbol as DbSymbol } from '../../db';
 import { ImageSourcePicker, type PickerSelection } from './ImageSourcePicker';
@@ -40,7 +41,7 @@ export function CustomBoardModal({ open, onClose, editTarget }: Props) {
   const [picker, setPicker] = useState<PickerSelection>(DEFAULT_PICKER);
   const [color, setColor] = useState<string>(COLOR_PRESETS[3].value);
   const [saving, setSaving] = useState(false);
-  const nameInputRef = useRef<HTMLInputElement>(null);
+  const dialog = useModalA11y(open, () => { if (!saving) onClose(); });
 
   useEffect(() => {
     if (!open) return;
@@ -54,7 +55,6 @@ export function CustomBoardModal({ open, onClose, editTarget }: Props) {
       setPicker(DEFAULT_PICKER);
       setColor(COLOR_PRESETS[3].value);
     }
-    setTimeout(() => nameInputRef.current?.focus(), 80);
   }, [open, editTarget]);
 
   const previewEmoji = picker.mode === 'emoji'
@@ -83,6 +83,8 @@ export function CustomBoardModal({ open, onClose, editTarget }: Props) {
         await createCustomBoard(trimmedName, finalEmoji, color, finalImageUrl, 'home');
       }
       onClose();
+    } catch {
+      alert('Could not save this board. Try again.');
     } finally {
       setSaving(false);
     }
@@ -96,8 +98,8 @@ export function CustomBoardModal({ open, onClose, editTarget }: Props) {
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal custom-button-modal">
-        <h2 className="modal-title">{isEditing ? '✏️ Edit Board' : '📁 Create New Board'}</h2>
+      <div className="modal custom-button-modal" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="cbmod-title" tabIndex={-1}>
+        <h2 id="cbmod-title" className="modal-title">{isEditing ? '✏️ Edit Board' : '📁 Create New Board'}</h2>
 
         {/* ── Live preview tile ── */}
         <div className="cbm-preview-row">
@@ -126,7 +128,6 @@ export function CustomBoardModal({ open, onClose, editTarget }: Props) {
           <label htmlFor="cbmod-name">Board Name</label>
           <input
             id="cbmod-name"
-            ref={nameInputRef}
             type="text"
             placeholder="e.g. My Family · School · Bedtime"
             value={name}

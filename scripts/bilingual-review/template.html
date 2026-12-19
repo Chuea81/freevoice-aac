@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeVoice · AAC pictures / Pictogramas de CAA</title>
+<!-- styles -->
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <span class="logo"><img alt="" width="44" height="41" src="{{MARK}}">Free<span>Voice</span></span>
+    <div class="lang"><button lang="en" data-lang="0" aria-pressed="true">English</button><button lang="es" data-lang="1" aria-pressed="false">Español</button></div>
+  </div>
+</header>
+<main class="wrap">
+  <h1 data-t="title"></h1>
+  <p class="intro" data-t="intro"></p>
+  <div class="filters">
+    <label><span data-t="find"></span><input type="search" id="search" autocomplete="off" spellcheck="false"></label>
+    <label><span data-t="board"></span><select id="board"></select></label>
+    <button class="clear" data-t="reset" id="reset"></button>
+  </div>
+  <div class="views" id="views"></div>
+  <p id="status" role="status" aria-atomic="true"></p>
+  <button type="button" id="broaden" data-t="widen" hidden></button>
+  <div id="cards"></div>
+  <details>
+    <summary data-t="about"></summary>
+    <p data-t="note"></p>
+    <p lang="en" id="rights"></p>
+  </details>
+</main>
+<dialog aria-labelledby="heading">
+  <div class="dialog-top">
+    <h2 id="heading"></h2>
+    <button id="close" type="button" autofocus data-t="close"></button>
+  </div>
+  <div id="details">
+    <p id="position"></p>
+    <div class="comparison">
+      <div class="pair"></div>
+      <div class="sizes">
+        <span data-t="size"></span>
+        <button data-size="48" aria-pressed="false">48 px</button>
+        <button data-size="96" aria-pressed="true">96 px</button>
+        <button data-size="128" aria-pressed="false">128 px</button>
+      </div>
+    </div>
+  </div>
+  <div id="information"></div>
+</dialog>
+<script type="application/json" id="catalog"><!-- data --></script>
+<!-- script -->
+</body>
+</html>

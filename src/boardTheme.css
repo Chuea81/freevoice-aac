@@ -1,0 +1,238 @@
+/* These miniatures use the same color cues as the two boards. */
+.theme-setting { margin-block: 8px 16px; color: #17374b; }
+.theme-setting h3 { font: 850 16px/1.3 var(--font-body); }
+.theme-setting p { margin-block: 4px 10px; font: 650 14px/1.4 var(--font-body); }
+.theme-setting [role=alert] { color: #962912; scroll-margin-block: 5px; }
+.theme-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.theme-options button {
+  padding: 6px;
+  background: white;
+  color: #17374b;
+  border: 2px solid #b8c9d4;
+  border-radius: 14px;
+  cursor: pointer;
+  font: 850 15px/1.3 var(--font-body);
+  overflow-wrap: anywhere;
+}
+.theme-options button[aria-pressed=true] { border-color: #087162; background: #e3f8ef; color: #075447; }
+.theme-options button[aria-disabled=true] { cursor: progress; }
+.theme-options button:active { background: #c7eee1; }
+.theme-sample { display: block; border-radius: 8px; overflow: hidden; border: 1px solid #d3dee5; }
+.theme-name { display: block; padding-block: 6px 2px; }
+.theme-toolbar, .theme-tiles { display: flex; gap: 4px; padding: 5px; background: white; }
+.theme-toolbar i, .theme-tiles i { flex: 1; border-radius: 4px; height: 10px; background: #e7efea; }
+.theme-toolbar i:first-child { background: #43a047; }
+.theme-toolbar i:nth-child(3) { background: #df425c; }
+.theme-toolbar i:last-child { background: #75584e; }
+.theme-tiles { background: #f2f5ee; }
+.theme-tiles i { height: 20px; border-top: 3px solid #80cbc4; background: white; }
+.theme-tiles i:nth-child(2) { border-color: #f48fb1; }
+.theme-tiles i:nth-child(3) { border-color: #a5d6a7; }
+.theme-tiles i:last-child { border-color: #90caf9; }
+#theme-ocean .theme-toolbar { background: #132f46; }
+#theme-ocean .theme-toolbar i { background: #41647d; }
+#theme-ocean .theme-toolbar i:first-child { background: #64e3ba; }
+#theme-ocean .theme-tiles { background: #e9f0f5; }
+
+@media (max-height: 260px) {
+  .theme-options button { padding: 3px; }
+  .theme-toolbar, .theme-tiles { padding: 3px; }
+  .theme-toolbar i { height: 7px; }
+  .theme-tiles i { height: 12px; }
+  .theme-name { padding-block: 3px 0; }
+  .theme-setting [role=alert] { font-size: 13px; line-height: 1.25; }
+}
+
+/* Ocean changes the presentation of existing controls, never the board data. */
+[data-ocean] {
+  --ocean-navy: #132f46;
+  --ocean-key: #23465e;
+  --ocean-mint: #64e3ba;
+  --ocean-ink: #112e44;
+  --ocean-grid: #e9f0f5;
+  --ocean-focus: #ffcc58;
+}
+.board-icon { display: block; flex: none; pointer-events: none; }
+[data-ocean] #speech-bar {
+  background: var(--ocean-navy);
+  border-color: var(--ocean-navy);
+  box-shadow: none;
+}
+[data-ocean] #speech-output {
+  background: white;
+  border-color: white;
+  border-radius: 13px;
+  box-shadow: none;
+}
+[data-ocean] .speech-placeholder { font-style: normal; color: #536879; }
+[data-ocean] .speech-token { background: #e1f4ef; border-color: #bfdfd9; color: #113648; }
+[data-ocean] .speech-token .token-image { background: white; }
+[data-ocean] :is(.speech-bar-name, .ft-prompt, .ft-connector) { color: white; }
+[data-ocean] .ft-connector-word, [data-ocean] .ft-slot-placeholder { opacity: 1; }
+[data-ocean] .ft-slot-caption { color: #563297; }
+[data-ocean] #speech-bar :is(.show-message-button, .search-trigger-btn) {
+  background: var(--ocean-key);
+  border: 1px solid #678396;
+  color: white;
+  border-radius: 12px;
+}
+[data-ocean] .show-message-button:disabled { color: #dbe7ef; opacity: .85; }
+[data-ocean] #speech-bar .bar-btn:not(.highlight-active) {
+  background: var(--ocean-key);
+  color: white;
+  box-shadow: inset 0 0 0 1px #537088;
+  border-color: transparent;
+}
+[data-ocean] #speech-bar #btn-speak {
+  background: var(--ocean-mint);
+  color: #082f30;
+  box-shadow: none;
+}
+[data-ocean] #speech-bar #btn-speak.speaking { background: #ba3043; color: white; }
+[data-ocean] #speech-bar #btn-keyboard.keyboard-active { background: #c9ebff; color: #103449; }
+[data-ocean] #speech-bar #btn-clear { color: #ffdbd4; }
+[data-ocean] #speech-bar .bar-btn {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1.1;
+}
+@media (min-width: 700px) and (min-height: 541px) {
+  [data-ocean] #speech-bar .bar-btn { text-transform: uppercase; font-size: 12px; letter-spacing: .04em; }
+}
+@media (min-width: 900px) and (min-height: 541px) {
+  [data-ocean] #speech-bar:not(:has(.firstthen-mode, .highlight-palette-popover)) .bar-btn { flex-direction: row; gap: 9px; }
+}
+@media (max-width: 520px), (max-height: 540px) {
+  [data-ocean] #speech-bar .bar-btn {
+    border-radius: 9px;
+    padding-block: 2px;
+    gap: 3px;
+    font-size: clamp(9px, 2.6vw, 11px);
+  }
+  [data-ocean] .bar-btn .board-icon { width: 20px; height: 20px; }
+}
+/* Match the heights of the Classic two-line phone and compact landscape keys. */
+@media (max-height: 540px) and (min-width: 700px) {
+  [data-ocean] #speech-bar .bar-btn { min-height: 47.5px; font-size: 10px; }
+}
+@media (max-width: 360px) {
+  [data-ocean] #speech-bar .bar-btn { font-size: 9px; letter-spacing: -.025em; }
+  html:lang(en) [data-ocean] #speech-bar .bar-btn { min-height: 57px; }
+  [data-ocean] .bar-btn .board-icon { width: 18px; height: 18px; }
+}
+
+[data-ocean] :is(.quickfires-strip, .corewords-bar) { background: white; border-color: #e2e9ef; }
+[data-ocean] .quickfire-btn {
+  background: #eef6fb;
+  border-color: #cfdee9;
+  color: #17374b;
+  border-radius: 13px;
+}
+[data-ocean] #breadcrumb { background: #edf3f7; }
+[data-ocean] .crumb { color: #17374b; font-weight: 900; background: white; border-color: #9eafbd; }
+[data-ocean] .crumb.active { background: none; border-color: transparent; color: #0b6359; }
+[data-ocean] .crumb:only-child { font-size: 16px; color: #17374b; padding-inline-start: 0; gap: 8px; }
+[data-ocean] .crumb .board-icon { width: 20px; height: 20px; color: #126859; }
+[data-ocean] .coreword-btn { border-radius: 10px; }
+[data-ocean] .cw-pronoun { color: #834812; }
+[data-ocean] .cw-verb { color: #20593c; }
+[data-ocean] .cw-noun { color: #993c18; }
+[data-ocean] :is(#grid-area, #symbol-grid, .board-content) { background: var(--ocean-grid); }
+[data-ocean] #symbol-grid .grid-cell .symbol-card {
+  border-radius: min(16px, 16cqw);
+  border-inline-color: #c7d6e0;
+  border-bottom-color: #bacdd9;
+}
+[data-ocean] .grid-cell .symbol-card:not(.symbol-highlighted, .long-pressing) { box-shadow: 0 2px 0 #d6e1ea; }
+
+/* Keep the Classic line count as a minimum, including the other language's
+   caption. The reserve never enters the button's accessible name. */
+[data-ocean] #symbol-grid .symbol-label[data-caption]::before {
+  grid-area: 1 / 1;
+  content: attr(data-caption);
+  visibility: hidden;
+  min-width: 0;
+}
+[data-ocean] #symbol-grid .grid-cell .symbol-label > span {
+  color: var(--ocean-ink);
+  align-self: center;
+  text-transform: none;
+  font-weight: 800;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+@container (min-width: 84px) {
+  /* Long or customized phrases keep their original size to avoid making the
+     whole row taller, including after a language switch. */
+  [data-ocean] #grid-area:not(.symbol-size-small, .symbol-size-large) .grid-cell .symbol-label:not([data-long]) > span {
+    font-size: clamp(11px, 12.3cqw, 19px);
+    line-height: 1.13;
+    word-break: normal;
+  }
+}
+[data-ocean] #symbol-grid .grid-cell .symbol-card-nav-indicator {
+  color: #34546a;
+  top: 6px;
+  right: 6px;
+  padding: 2px;
+  background: #edf3f7;
+  border-radius: 50%;
+}
+[data-ocean] .symbol-card-nav-indicator .board-icon { width: min(12cqw, 16px); height: auto; }
+[dir=rtl] [data-ocean] .symbol-card-nav-indicator .board-icon { transform: scaleX(-1); }
+@container (max-width: 90px) {
+  [data-ocean] #symbol-grid .grid-cell .symbol-card-nav-indicator { top: 2px; right: 2px; padding: 1px; }
+}
+[data-ocean] #tab-bar { background: white; border-color: #cbd9e1; }
+[data-ocean] .tab-btn { color: #385369; }
+[data-ocean] .tab-btn.active { background: #dcf7ec; border-color: #76c9af; color: #094f45; }
+
+/* Keep focus, preview, activation, and the saved highlight independent. */
+[data-ocean] #speech-bar button:focus-visible { outline: 3px solid var(--ocean-focus); outline-offset: 1px; }
+[data-ocean] #speech-bar :is(.speech-keyboard-input, .speech-failure button, .partner-message-close):focus-visible {
+  outline: 3px solid #174782;
+  outline-offset: -3px;
+}
+[data-ocean] :is(.symbol-card, .quickfire-btn, .coreword-btn, .tab-btn, .crumb):focus-visible {
+  outline: 3px solid #174782;
+  outline-offset: -3px;
+}
+[data-ocean] .symbol-previewed { outline: 3px solid #087162; outline-offset: -3px; }
+[data-ocean] :is(.bar-btn, .symbol-card, .quickfire-btn, .coreword-btn, .tab-btn, .crumb):active {
+  transform: none;
+  filter: brightness(.84);
+}
+
+/* High Contrast wins over the Ocean palette without changing the chosen theme. */
+[data-ocean].card-style-high-contrast {
+  --ocean-navy: #050505;
+  --ocean-key: #111;
+  --ocean-mint: var(--gold);
+  --ocean-ink: var(--gold);
+  --ocean-grid: #050505;
+}
+[data-ocean].card-style-high-contrast :is(#speech-output, #tab-bar, #breadcrumb, .quickfires-strip, .corewords-bar) {
+  background: #050505;
+  border-color: #333;
+}
+[data-ocean].card-style-high-contrast :is(.speech-token, .quickfire-btn, .coreword-btn, .tab-btn, .crumb, .symbol-card-nav-indicator),
+[data-ocean].card-style-high-contrast #symbol-grid .grid-cell :is(.symbol-card, .symbol-card-nav-indicator) {
+  background: #111;
+  border-color: var(--gold);
+  color: var(--gold);
+}
+[data-ocean].card-style-high-contrast .grid-cell .symbol-card:not(.symbol-highlighted, .long-pressing) { box-shadow: none; }
+[data-ocean].card-style-high-contrast :is(.tab-btn.active, .crumb.active) { color: #050505; background: var(--gold); }
+[data-ocean].card-style-high-contrast .crumb .board-icon { color: currentColor; }
+[data-ocean].card-style-high-contrast .speech-placeholder { color: #eee; }
+[data-ocean].card-style-high-contrast #speech-bar .bar-btn:not(.highlight-active, #btn-speak) { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+[data-ocean].card-style-high-contrast :is(.symbol-card, .quickfire-btn, .coreword-btn):focus-visible {
+  outline-color: white;
+  outline-offset: -6px;
+}
+[data-ocean].card-style-high-contrast :is(.crumb, .tab-btn):not(.active):focus-visible {
+  outline-color: white;
+  outline-offset: -4px;
+}

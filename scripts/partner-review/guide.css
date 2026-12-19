@@ -1,0 +1,113 @@
+* { box-sizing:border-box }
+:root { color:#173347; background:#f9faf5; font:17px/1.45 system-ui,sans-serif; overflow-wrap:anywhere }
+body,h1,h2,h3,p,dl,dd { margin:0 }
+.wrap { width:min(1100px,92%); margin-inline:auto }
+[hidden] { display:none!important }
+button,input,select { font:inherit; color:inherit; min-height:46px; max-width:100%; border-radius:12px; border:1px solid #869e9d; padding:8px 14px; background:white }
+button { cursor:pointer; font-weight:680 }
+button:hover { background:#ecf6ed }
+button:disabled { opacity:.5; cursor:default }
+:focus-visible { outline:3px solid #1551c0; outline-offset:3px }
+.primary,nav [aria-pressed=true] { background:#076858; border-color:#076858; color:white }
+.primary:hover { background:#075449 }
+header { background:white; border-bottom:1px solid #d9e3dc }
+.mast,.between,nav,.brand,.top,.head,.filters,.check { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.mast,.between,.top { justify-content:space-between }
+.mast { padding-block:15px }
+.brand { gap:0; font-weight:850; font-size:26px; letter-spacing:-.05em }
+.brand img { margin-right:7px }
+.brand span { color:#047264 }
+nav { gap:4px; border-radius:28px; background:#eff4f1; padding:4px; font-size:.9rem }
+nav button { border-radius:24px; background:transparent; border-color:transparent }
+h1 { font-size:clamp(2rem,4.2vw,3.15rem); letter-spacing:-.045em; line-height:1.1; margin:32px 0 10px }
+h2 { font-size:1.75rem; letter-spacing:-.035em; line-height:1.2 }
+h3 { font-size:1.15rem; line-height:1.2; letter-spacing:-.015em }
+.intro { color:#40596a; max-width:78ch; margin-bottom:26px }
+.lesson { display:grid; grid-template-columns:minmax(205px,24%) minmax(0,1fr); gap:26px; align-items:start }
+label { font-size:.9rem; font-weight:710 }
+.picker label { display:block; margin:6px 0 12px 10px }
+#topic { display:none }
+#topics { display:grid; gap:3px }
+#topics button { display:flex; align-items:center; text-align:left; background:transparent; border:none; padding:7px 10px; gap:11px }
+#topics button span { color:#305468; background:#e2ebe7; border-radius:50%; width:32px; height:32px; flex:none; font-size:.85rem; display:grid; place-items:center }
+#topics button:hover { background:#e7f0eb }
+#topics [aria-pressed=true] { background:#d9f1e9; color:#005647 }
+#topics [aria-pressed=true] span { color:white; background:#066858 }
+article { background:white; border:1px solid #d4e0db; border-radius:23px; box-shadow:0 4px 0 #10392f09; padding:clamp(16px,2.5vw,28px) }
+#step { color:#076858; font-size:.92rem; font-weight:750; margin-bottom:5px }
+#model { margin:10px 0 17px }
+.pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px }
+.card { background:#e8f6ee; padding:18px; border-radius:17px }
+.card:nth-child(2) { background:#fff2d9 }
+.head { flex-wrap:nowrap; gap:13px; margin-bottom:16px }
+.icon { display:grid; place-items:center; border-radius:16px; background:white; width:68px; height:68px; flex:none; font-size:43px; line-height:1 }
+.icon img { width:100%; height:100%; border-radius:inherit; object-fit:contain }
+.path,.source,small { font-size:.85rem; color:#435967; line-height:1.35; font-weight:500 }
+.path { margin-top:5px }
+dl { display:grid; gap:2px; border-top:1px solid #16354726; padding-top:12px }
+dt { color:#365062; font-size:.8rem; font-weight:620 }
+dd { font-weight:720; line-height:1.3 }
+dd+dt { margin-top:7px }
+#notice { color:#355168; margin:18px 0; border-left:4px solid #ebae46; padding-left:14px }
+footer { border-top:1px solid #cbdad1; padding:20px 0 32px; margin-top:32px; color:#435967; font-size:.9rem }
+footer p { margin-top:4px; max-width:84ch }
+.filters { align-items:end; gap:14px }
+.filters label:not(.check) { flex:1 1 190px; min-width:0 }
+.filters label:first-child { flex-grow:2 }
+input[type=search],select { display:block; width:100%; font-size:1rem; font-weight:480; margin-top:5px }
+.check { min-height:46px; cursor:pointer; gap:7px }
+.check input { width:22px; height:22px; min-height:0; margin:0; accent-color:#076858 }
+#status { color:#345868; margin:18px 0 8px; font-weight:600 }
+#results h2 { font-size:1.28rem; margin:24px 0 12px }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr)); gap:10px }
+.result,.related { text-align:left; display:flex; gap:10px; align-items:center; padding:13px; border:1px solid #c1d2cd; border-radius:15px }
+.result .icon,.related .icon { height:45px; width:45px; font-size:32px; border-radius:11px }
+.summary { flex:1; display:grid; gap:3px }
+.result>small { align-self:start }
+dialog { color:inherit; background:white; width:min(540px,94vw); max-height:92dvh; padding:0 20px 20px; border:none; border-radius:22px; overscroll-behavior:contain; scroll-padding-top:86px }
+body:has(dialog[open]) { overflow:hidden }
+dialog::backdrop { background:#112e40a8 }
+.top { padding:14px 0; background:white; flex-wrap:nowrap; position:sticky; top:0 }
+.top h2 { font-size:1.38rem }
+.source { margin-top:13px }
+#details>h3 { margin-top:17px }
+#details>button { width:100%; margin-top:10px }
+.related { display:grid; grid-template-columns:45px 1fr; gap:2px 10px; font-size:.93rem; font-weight:500 }
+.related .icon { grid-row:1/4 }
+@media (max-width:890px) {
+  .lesson { grid-template-columns:1fr; gap:15px }
+  #topics { display:none }
+  #topic { display:block }
+  .picker label { margin:0 }
+  .picker { display:flex; align-items:center; gap:14px; flex-wrap:wrap }
+  .picker select { flex:1 1 200px; margin:0 }
+}
+@media (max-width:620px) {
+  .mast { padding-block:10px }
+  .brand { font-size:22px }
+  .brand img { width:34px; height:33px }
+  nav { font-size:.8rem }
+  nav button { padding:7px 10px }
+  h1 { margin-top:20px }
+  .intro { margin-bottom:17px }
+  .picker { gap:5px }
+  .pair { grid-template-columns:1fr; gap:10px }
+  .head { margin-bottom:12px }
+  .card { padding:14px }
+  .icon { width:54px; height:54px; font-size:36px }
+  dl { grid-template-columns:1fr 1fr; gap:4px 10px }
+  dd+dt { margin:0; grid-row:1; grid-column:2 }
+  .filters label:first-child { flex-basis:100% }
+  .filters { gap:10px }
+  dialog { padding-inline:12px }
+  .top h2 { font-size:1.15rem }
+}
+@media (max-height:300px) {
+  .top { position:static; padding-block:7px }
+  dialog { scroll-padding-top:0; max-height:96dvh }
+}
+@media print {
+  nav,.picker,.between,.filters,footer { display:none }
+  .lesson { display:block }
+  article,.result { break-inside:avoid }
+}

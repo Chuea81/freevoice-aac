@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useEffect, useRef, useState } from 'react';
 import { useTTSStore, CHILD_VOICE_PRESETS, type KokoroVoice } from '../../store/ttsStore';
-import { useTTS } from '../../hooks/useTTS';
+import { primarySpeechLanguage } from '../../utils/voiceDetection';
+import { useTTS, loadKokoro, chooseDeviceVoice } from '../../hooks/useTTS';
 
-const PREVIEW_PHRASE = 'Hi, I want to play outside please';
+type Preview = { voice?: KokoroVoice; pitch?: number; rate?: number };
 
 interface VoiceTile {
   id: KokoroVoice;
@@ -49,11 +51,51 @@ const BRITISH_MALE: VoiceTile[] = [
   { id: 'bm_lewis',  label: 'Lewis',  description: 'Deep' },
 ];
 
+function MissingDeviceVoice({ onChoose }: { onChoose: (uri: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const language = primarySpeechLanguage(i18n.language);
+  const saved = useTTSStore(s => s.webSpeechVoiceURI);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [choice, setChoice] = useState<string | null>(null);
+  useEffect(() => {
+    const synth = window.speechSynthesis;
+    const refresh = () => {
+      try { setVoices(synth?.getVoices() ?? []); } catch { setVoices([]); }
+    };
+    refresh();
+    synth?.addEventListener?.('voiceschanged', refresh);
+    return () => synth?.removeEventListener?.('voiceschanged', refresh);
+  }, []);
+  if (!saved || voices.some(v => v.voiceURI === saved)) return null;
+  const replacements = voices.filter(v => primarySpeechLanguage(v.lang) === language && v.voiceURI);
+  const available = replacements.some(v => v.voiceURI === choice);
+  return (
+    <div className="voice-actions missing-voice">
+      <span role="status">{t('voicePrompt.missing')}</span>
+      {choice === null ? (
+        <button onClick={() => setChoice('')}>{t('voicePrompt.choose')}</button>
+      ) : (
+        <>
+          <select aria-label={t('voicePrompt.choose')} value={available ? choice : ''}
+            onChange={event => setChoice(event.target.value)}>
+            <option value="">{t(replacements.length ? 'voicePrompt.choose' : 'voicePrompt.none')}</option>
+            {replacements.map(voice =>
+              <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} ({voice.lang})</option>
+            )}
+          </select>
+          <button disabled={!available} onClick={() => onChoose(choice)}>{t('voicePrompt.apply')}</button>
+          <button onClick={() => setChoice(null)}>{t('voicePrompt.cancel')}</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function VoiceSelector() {
   const {
     kokoroStatus, kokoroVoice, setKokoroVoice,
     activeChildPreset, setChildPreset,
-    kokoroDevice,
+    activeTier, setActiveTier, kokoroDeclined, kokoroProgress, kokoroLoadingFromCache,
     speechRate, setSpeechRate,
     speechPitch, setSpeechPitch,
     speechVolume, setSpeechVolume,
@@ -61,83 +103,58 @@ export function VoiceSelector() {
 
   const { speak, cancel, isSpeaking } = useTTS();
 
-  // The Kokoro AI voices only run where the page is cross-origin isolated
-  // (the app on phone/tablet). On plain desktop web they're unavailable and the
-  // clear built-in OS voice is used instead — so show guidance, not a forever
-  // "downloading…" spinner.
-  const aiVoicesSupported = typeof self !== 'undefined' ? self.crossOriginIsolated : false;
-
-  const handleTestVoice = useCallback(() => {
-    cancel();
-    speak('I want to go to the park please');
-  }, [cancel, speak]);
-
-  const ratePreviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pitchPreviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const voicePreviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Used after committing a voice/preset to play the just-selected option.
-  const previewSelected = useCallback((delay = 100) => {
-    cancel();
-    if (voicePreviewTimerRef.current) clearTimeout(voicePreviewTimerRef.current);
-    voicePreviewTimerRef.current = setTimeout(() => {
-      voicePreviewTimerRef.current = null;
-      speak(PREVIEW_PHRASE);
-    }, delay);
-  }, [speak, cancel]);
-
-  // Preview button on each tile — speaks the candidate voice without
-  // committing it to the store. For regular voices the user's current pitch
-  // and rate are used so the preview reflects what they'd actually hear; for
-  // child presets the bundled pitch and rate are used.
-  const previewVoiceOverride = useCallback((overrides: { voice: KokoroVoice; pitch?: number; rate?: number }) => {
-    cancel();
-    if (voicePreviewTimerRef.current) clearTimeout(voicePreviewTimerRef.current);
-    voicePreviewTimerRef.current = setTimeout(() => {
-      voicePreviewTimerRef.current = null;
-      void speak(PREVIEW_PHRASE, overrides);
-    }, 80);
-  }, [speak, cancel]);
-
-  const handleRateChange = useCallback((value: number) => {
-    setSpeechRate(value);
-    if (ratePreviewTimerRef.current) clearTimeout(ratePreviewTimerRef.current);
-    ratePreviewTimerRef.current = setTimeout(() => {
-      ratePreviewTimerRef.current = null;
-      cancel();
-      speak(PREVIEW_PHRASE);
-    }, 350);
-  }, [setSpeechRate, speak, cancel]);
-
-  const handlePitchChange = useCallback((value: number) => {
-    setSpeechPitch(value);
-    if (pitchPreviewTimerRef.current) clearTimeout(pitchPreviewTimerRef.current);
-    pitchPreviewTimerRef.current = setTimeout(() => {
-      pitchPreviewTimerRef.current = null;
-      cancel();
-      speak(PREVIEW_PHRASE);
-    }, 350);
-  }, [setSpeechPitch, speak, cancel]);
+  const { t, i18n } = useTranslation();
+  const english = primarySpeechLanguage(i18n.language) === 'en';
+  const modelSelected = english && activeTier === 'kokoro';
+  const available = self.crossOriginIsolated && english;
+  const [failed, setFailed] = useState<Preview | null>(null);
+  const failedModelPreview = available && kokoroStatus === 'error' && failed && (modelSelected || failed.voice);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const request = useRef(0);
 
   useEffect(() => () => {
-    if (ratePreviewTimerRef.current) clearTimeout(ratePreviewTimerRef.current);
-    if (pitchPreviewTimerRef.current) clearTimeout(pitchPreviewTimerRef.current);
-    if (voicePreviewTimerRef.current) clearTimeout(voicePreviewTimerRef.current);
+    request.current++;
+    clearTimeout(timer.current);
     cancel();
-  }, [cancel]);
+  }, [cancel, i18n.language]);
+
+  function preview(options: Preview = {}, delay = 0) {
+    const sequence = ++request.current;
+    clearTimeout(timer.current);
+    cancel();
+    setFailed(null);
+    const play = async () => {
+      const result = await speak(t('previewPhrase'), { ...options, language: i18n.language });
+      if (sequence === request.current && result === 'failed') setFailed(options);
+    };
+    if (delay) timer.current = setTimeout(play, delay);
+    else void play();
+  }
+
+  function selectModel() {
+    setActiveTier('kokoro');
+    preview();
+  }
+
+  function device(decline: boolean) {
+    request.current++;
+    clearTimeout(timer.current);
+    setFailed(null);
+    chooseDeviceVoice(decline);
+  }
 
   const renderRegularSection = (title: string, voices: VoiceTile[]) => (
     <div className="voice-group">
       <h3 className="voice-group-title">{title}</h3>
       <div className="voice-grid">
         {voices.map((v) => {
-          const active = !activeChildPreset && kokoroVoice === v.id;
+          const active = modelSelected && !activeChildPreset && kokoroVoice === v.id;
           return (
             <div key={v.id} className={`voice-option${active ? ' active' : ''}`}>
               <button
                 type="button"
                 className="voice-option-body"
-                onClick={() => { setKokoroVoice(v.id); previewSelected(150); }}
+                onClick={() => { setKokoroVoice(v.id); selectModel(); }}
                 aria-pressed={active}
                 aria-label={`Select ${v.label} voice`}
               >
@@ -147,7 +164,7 @@ export function VoiceSelector() {
               <button
                 type="button"
                 className="voice-preview-btn"
-                onClick={(e) => { e.stopPropagation(); previewVoiceOverride({ voice: v.id }); }}
+                onClick={(e) => { e.stopPropagation(); preview({ voice: v.id }); }}
                 aria-label={`Preview ${v.label} voice`}
                 title={`Preview ${v.label}`}
               >
@@ -163,26 +180,72 @@ export function VoiceSelector() {
   return (
     <div className="voice-selector">
 
-      {/* ── Kokoro AI Voices ── */}
       <section className="settings-section">
-        <div className="voice-section-header">
-          <h2 className="settings-section-title">
-            AI Voices
-            {kokoroStatus === 'ready' && kokoroDevice && (
-              <span className={`voice-device-badge ${kokoroDevice}`}>
-                {kokoroDevice === 'webgpu' ? '⚡ GPU' : '🔲 CPU'}
-              </span>
-            )}
-          </h2>
-          {kokoroStatus === 'ready' && (
-            <span className="voice-status ready">✓ Ready · Offline</span>
-          )}
-          {kokoroStatus === 'error' && (
-            <span className="voice-status error">✕ Failed</span>
-          )}
-        </div>
+        <h2 id="section-voice" tabIndex={-1} className="settings-section-title">{t('settings.voice')}</h2>
+        <p className="voice-current">
+          {modelSelected ? t('settings.aiVoices') + ' · ' + (CHILD_VOICE_PRESETS.find(p => p.id === activeChildPreset)?.label ??
+            [...AMERICAN_FEMALE, ...AMERICAN_MALE, ...BRITISH_FEMALE, ...BRITISH_MALE].find(v => v.id === kokoroVoice)?.label ?? kokoroVoice)
+            : t('voicePrompt.device')}
+        </p>
+        {!modelSelected && (
+          <MissingDeviceVoice onChoose={uri => {
+            useTTSStore.getState().setWebSpeechVoiceURI(uri);
+            preview();
+          }} />
+        )}
+        {([
+          ['speed', speechRate, setSpeechRate, 0.5, 1.5],
+          ['pitch', speechPitch, setSpeechPitch, 0.5, 2],
+          ['volume', speechVolume, setSpeechVolume, 0, 1],
+        ] as const).map(([key, value, setValue, min, max]) => {
+          const display = key === 'volume' ? Math.round(value * 100) + '%' : value.toFixed(2) + (key === 'speed' ? '×' : '');
+          const id = 'voice-' + key;
+          return (
+            <div className="voice-control" key={key}>
+              <label htmlFor={id}>{t('settings.' + key)}</label>
+              <output htmlFor={id}>{display}</output>
+              <input type="range" id={id} min={min} max={max} step="0.05"
+                value={value} aria-valuetext={display}
+                onChange={e => { setValue(e.target.valueAsNumber); preview({}, 350); }} />
+            </div>
+          );
+        })}
+        <button className="voice-test-btn" onClick={() => isSpeaking ? cancel() : preview()}>
+          {isSpeaking ? t('speech.stop') : t('settings.testVoice')}
+        </button>
+        {failed && !failedModelPreview && (
+          <div className="voice-actions" role="alert">
+            <span>{t('voicePrompt.previewFailed')}</span>
+            <button onClick={() => preview(failed)}>{t('voicePrompt.retry')}</button>
+          </div>
+        )}
+      </section>
 
-        {kokoroStatus === 'ready' ? (
+      <section className="settings-section">
+        <h2 className="settings-section-title">{t('settings.aiVoices')}</h2>
+        <p className="voice-info">{t(available ? 'voicePrompt.subtitle' : 'voicePrompt.unavailable')}</p>
+        {available && (
+          <div className="voice-actions">
+            <span role="status">
+              {kokoroStatus === 'ready' && t('voicePrompt.ready')}
+              {kokoroStatus === 'downloading' && (kokoroLoadingFromCache ? t('voicePrompt.loading') :
+                t('voicePrompt.progress', { progress: kokoroProgress }))}
+              {kokoroStatus === 'error' && t('voicePrompt.failed')}
+            </span>
+            {(kokoroStatus === 'idle' || kokoroStatus === 'error') && (
+              <button onClick={() => failedModelPreview ? preview(failed) : loadKokoro(true)}>
+                {t(kokoroStatus === 'error' ? 'voicePrompt.retry' : 'voicePrompt.download')}
+              </button>
+            )}
+            {kokoroStatus === 'downloading' && <button onClick={() => device(true)}>{t('voicePrompt.cancel')}</button>}
+            {!kokoroDeclined && kokoroStatus === 'idle' &&
+              <button onClick={() => device(true)}>{t('voicePrompt.notNow')}</button>}
+          </div>
+        )}
+        {modelSelected && kokoroStatus !== 'downloading' &&
+          <div className="voice-actions"><button onClick={() => device(false)}>{t('voicePrompt.useDevice')}</button></div>}
+
+        {available && kokoroStatus === 'ready' && (
           <>
             {/* Children's Voices — preset bundles (voice + pitch + rate) */}
             <div className="voice-group voice-group-children">
@@ -193,13 +256,13 @@ export function VoiceSelector() {
               </h3>
               <div className="voice-grid">
                 {CHILD_VOICE_PRESETS.map((p) => {
-                  const active = activeChildPreset === p.id;
+                  const active = modelSelected && activeChildPreset === p.id;
                   return (
                     <div key={p.id} className={`voice-option voice-option-child${active ? ' active' : ''}`}>
                       <button
                         type="button"
                         className="voice-option-body"
-                        onClick={() => { setChildPreset(p.id); previewSelected(150); }}
+                        onClick={() => { setChildPreset(p.id); selectModel(); }}
                         aria-pressed={active}
                         aria-label={`Select ${p.label}`}
                       >
@@ -211,7 +274,7 @@ export function VoiceSelector() {
                         className="voice-preview-btn"
                         onClick={(e) => {
                           e.stopPropagation();
-                          previewVoiceOverride({ voice: p.voice, pitch: p.pitch, rate: p.rate });
+                          preview({ voice: p.voice, pitch: p.pitch, rate: p.rate });
                         }}
                         aria-label={`Preview ${p.label}`}
                         title={`Preview ${p.label}`}
@@ -229,48 +292,8 @@ export function VoiceSelector() {
             {renderRegularSection('British Female', BRITISH_FEMALE)}
             {renderRegularSection('British Male', BRITISH_MALE)}
           </>
-        ) : !aiVoicesSupported ? (
-          <div className="voice-placeholder" style={{ textAlign: 'left', lineHeight: 1.5 }}>
-            <p style={{ margin: '0 0 6px', fontWeight: 700 }}>✨ The natural AI voices run in the FreeVoice app.</p>
-            <p style={{ margin: 0 }}>
-              This web version uses your device&apos;s built‑in voice, which is clear but more robotic.
-              For the premium AI voices, use FreeVoice on a <strong>phone or tablet</strong> — that&apos;s
-              where they run best. You can still adjust speed, pitch, and volume below.
-            </p>
-          </div>
-        ) : (
-          <p className="voice-placeholder">
-            Downloading AI voice model…
-          </p>
         )}
       </section>
-
-      {/* ── Speech Controls ── */}
-      <section className="settings-section">
-        <h2 className="settings-section-title">Speech Settings</h2>
-        <div className="settings-row">
-          <label>Speed: {speechRate.toFixed(2)}×</label>
-          <input type="range" min="0.5" max="1.5" step="0.05" value={speechRate} onChange={(e) => handleRateChange(parseFloat(e.target.value))} />
-        </div>
-        <div className="settings-row">
-          <label>Pitch: {speechPitch.toFixed(2)}</label>
-          <input type="range" min="0.5" max="2.0" step="0.05" value={speechPitch} onChange={(e) => handlePitchChange(parseFloat(e.target.value))} />
-        </div>
-        <div className="settings-row">
-          <label>Volume: {speechVolume.toFixed(2)}</label>
-          <input type="range" min="0" max="1" step="0.05" value={speechVolume} onChange={(e) => setSpeechVolume(parseFloat(e.target.value))} />
-        </div>
-      </section>
-
-      {/* ── Test Button ── */}
-      <button
-        className="voice-test-btn"
-        onClick={handleTestVoice}
-        disabled={isSpeaking}
-        aria-busy={isSpeaking}
-      >
-        {isSpeaking ? '🔊 Playing…' : '🔊 Test Voice'}
-      </button>
     </div>
   );
 }

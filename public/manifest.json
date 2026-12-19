@@ -22,22 +22,6 @@
     { "src": "/icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
     { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
-  "screenshots": [
-    {
-      "src": "/screenshots/board-portrait.png",
-      "sizes": "1170x2532",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "FreeVoice symbol board — Feelings category"
-    },
-    {
-      "src": "/screenshots/board-landscape.png",
-      "sizes": "2532x1170",
-      "type": "image/png",
-      "form_factor": "wide",
-      "label": "FreeVoice in landscape mode on iPad"
-    }
-  ],
   "shortcuts": [
     {
       "name": "Open FreeVoice",

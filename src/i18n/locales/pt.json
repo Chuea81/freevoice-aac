@@ -1,5 +1,19 @@
 {
+  "boardTheme": {
+    "title": "Aparência da prancha",
+    "classic": "Clássico",
+    "ocean": "Oceano",
+    "hint": "Escolha a aparência da prancha. Suas palavras, imagens e voz continuam iguais.",
+    "error": "Não foi possível salvar. A aparência anterior continua ativa. Escolha novamente para tentar de novo."
+  },
+  "previewPhrase": "Quero ir ao parque, por favor.",
   "speech": {
+    "playbackFailed": "Não foi possível reproduzir o áudio.",
+    "retryPlayback": "Tentar novamente",
+    "showMessage": "Mostrar mensagem",
+    "messageDialog": "Mensagem em letras grandes",
+    "closeMessage": "Fechar mensagem",
+    "dismissFailure": "Fechar aviso de áudio",
     "speak": "FALAR",
     "undo": "DESFAZER",
     "clear": "LIMPAR",
@@ -40,6 +54,7 @@
     "hug": "Abraço"
   },
   "settings": {
+    "noAvatar": "Sem avatar",
     "title": "Configurações",
     "voice": "Voz",
     "aiVoices": "Vozes de IA",
@@ -140,6 +155,11 @@
     "translateGuide": "Veja o guia de tradução no GitHub"
   },
   "onboarding": {
+    "startTalking": "Começar a falar",
+    "setup": "Personalizar FreeVoice",
+    "intro": "Toque em uma imagem para dizer o que quer.",
+    "later": "Você pode personalizar depois nas configurações.",
+    "optional": "Seu nome e avatar são opcionais.",
     "welcome": "Bem-vindo ao FreeVoice!",
     "tagline": "Comunicação gratuita para cada criança",
     "nameLabel": "Qual é o seu nome?",
@@ -147,7 +167,7 @@
     "next": "Próximo",
     "back": "Voltar",
     "chooseCharacter": "Escolha um personagem",
-    "characterSubtitle": "Escolha o personagem que mais se parece com {{name}}.\nEle aparecerá nos símbolos de emoções do aplicativo.",
+    "characterSubtitle": "Seu avatar aparece ao lado da mensagem. As imagens do painel não mudam.",
     "allSet": "Tudo pronto!",
     "tips": "Toque nos símbolos para formar frases. Toque em FALAR para dizê-las em voz alta.\n\nToque três vezes no canto superior direito para configurações.",
     "tip1": "🔊 Toque em qualquer cartão para falar",
@@ -155,7 +175,7 @@
     "tip3": "🔒 Toque triplo no canto superior direito para configurações",
     "startWith": "Começar com {{name}}",
     "startApp": "Iniciar FreeVoice",
-    "skipCharacter": "Pular — usar símbolos padrão",
+    "skipCharacter": "Sem avatar",
     "yourChild": "seu filho(a)"
   },
   "addSymbol": {

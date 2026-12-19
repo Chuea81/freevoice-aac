@@ -1,0 +1,82 @@
+[
+  {
+    "topic": "A request",
+    "title": "Choose an activity",
+    "pair": [
+      1058,
+      1057
+    ],
+    "model": "During play, find Dance in Search under Action Words. Tap it once on your board, then dance. Pause so your partner can lead.",
+    "notice": "They might choose Jump, suggest something else or stop. Follow their lead. Check that Dance says one word. A different Dance button says “Dance class”."
+  },
+  {
+    "topic": "A refusal",
+    "title": "Make room for no",
+    "pair": [
+      639,
+      645
+    ],
+    "model": "Show how to turn down an offer with No Thank You. Leave Me Alone can ask for space. Model this on your own board.",
+    "notice": "Honor any refusal immediately, including a gesture or a turn away. Never require a particular button or a repeat."
+  },
+  {
+    "topic": "A question",
+    "title": "Ask about something",
+    "pair": [
+      614,
+      613
+    ],
+    "model": "If you are looking for a toy, show Where Is It. When something unfamiliar catches your attention, show What Is It.",
+    "notice": "Respond to the question your partner asks. A look, a gesture or another message might tell you what they mean."
+  },
+  {
+    "topic": "A repair",
+    "title": "Clear up a mix-up",
+    "pair": [
+      788,
+      666
+    ],
+    "model": "When a direction is unclear, show Do Not Understand. If you need someone to help, show Help Me.",
+    "notice": "Try a different explanation or offer help. Give time for your partner to correct the misunderstanding in their own way."
+  },
+  {
+    "topic": "Taking turns",
+    "title": "Whose turn is it?",
+    "pair": [
+      641,
+      642
+    ],
+    "model": "During a game, use My Turn when you take a turn. Use Your Turn as you offer the next turn to your partner.",
+    "notice": "The speaker changes who “my” means. Watch for a gesture, a pause or a correction as roles change."
+  },
+  {
+    "topic": "People",
+    "title": "Talk about familiar people",
+    "pair": [
+      556,
+      564
+    ],
+    "model": "If the names fit your family, point out Mom and Aunt in a familiar story. Both have the same starting picture.",
+    "notice": "Ask which names and pictures feel familiar. Respect personal photos and the names your partner uses. Keep photos and identifying details private."
+  },
+  {
+    "topic": "Time",
+    "title": "Talk about two days",
+    "pair": [
+      1018,
+      1017
+    ],
+    "model": "Use Yesterday to talk about something you did. Point to Tomorrow as you share a plan. Use a calendar if it helps.",
+    "notice": "These buttons share a picture. Notice whether the order, a gesture or a familiar event helps distinguish them."
+  },
+  {
+    "topic": "Two meanings",
+    "title": "Describe it or do it",
+    "pair": [
+      1047,
+      1065
+    ],
+    "model": "Find Clean under Describing Words to describe a clean table. Find Clean under Action Words to talk about cleaning it.",
+    "notice": "Both say the same word. Notice how the board name, picture and situation help your partner tell the meanings apart."
+  }
+]

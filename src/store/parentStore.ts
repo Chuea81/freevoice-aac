@@ -19,6 +19,7 @@ interface ParentState {
   checkPinSet: () => Promise<void>;
   setPin: (pin: string) => Promise<void>;
   verifyPin: (pin: string) => Promise<boolean>;
+  unlock: () => void;
   clearPin: () => Promise<void>;
   lock: () => void;
   // Gate a sensitive action behind the parent PIN. If a PIN exists, prompts for
@@ -54,10 +55,7 @@ export const useParentStore = create<ParentState>((set, get) => ({
   },
 
   checkPinSet: async () => {
-    const [pinSetting, enabledSetting] = await Promise.all([
-      db.settings.get('parentPin'),
-      db.settings.get('parentPinEnabled'),
-    ]);
+    const [pinSetting, enabledSetting] = await db.settings.bulkGet(['parentPin', 'parentPinEnabled']);
     set({
       pinSet: !!pinSetting,
       // Setting.value is string, so we serialize the boolean as 'true'/'false'.
@@ -71,8 +69,10 @@ export const useParentStore = create<ParentState>((set, get) => ({
   // true so the user keeps access to Settings they are already inside.
   setPin: async (pin) => {
     const hashed = await hashPin(pin);
-    await db.settings.put({ key: 'parentPin', value: hashed });
-    await db.settings.put({ key: 'parentPinEnabled', value: 'true' });
+    await db.settings.bulkPut([
+      { key: 'parentPin', value: hashed },
+      { key: 'parentPinEnabled', value: 'true' },
+    ]);
     set({ pinSet: true, pinEnabled: true, isUnlocked: true, showPinModal: false });
   },
 
@@ -80,24 +80,21 @@ export const useParentStore = create<ParentState>((set, get) => ({
     const setting = await db.settings.get('parentPin');
     if (!setting) return false;
     const hashed = await hashPin(pin);
-    const match = hashed === setting.value;
-    if (match) {
-      set({ isUnlocked: true, showPinModal: false });
-    }
-    return match;
+    return hashed === setting.value;
   },
+
+  unlock: () => set({ isUnlocked: true, showPinModal: false }),
 
   // Disable the lock AND remove the stored hash. The user is already
   // authenticated at this point (verify step happened in the modal), so we
   // don't re-check here.
   clearPin: async () => {
-    await db.settings.delete('parentPin');
-    await db.settings.put({ key: 'parentPinEnabled', value: 'false' });
+    await db.settings.bulkDelete(['parentPin', 'parentPinEnabled']);
     set({ pinSet: false, pinEnabled: false, showPinModal: false });
   },
 
   lock: () => {
-    set({ isUnlocked: false });
+    set({ isUnlocked: false, pendingAction: null, showPinModal: false });
   },
 
   requirePin: (action) => {

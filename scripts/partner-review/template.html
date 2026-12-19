@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeVoice · {{GUIDE}}</title>
+<!-- styles -->
+</head>
+<body>
+<header>
+  <div class="wrap mast">
+    <div class="brand"><img src="{{MARK}}" width="43" height="40" alt="">Free<span>Voice</span></div>
+    <nav aria-label="Partner guide">
+      <button id="practice" aria-pressed="true">Practice together</button>
+      <button id="catalog" aria-pressed="false">All {{COUNT}} entries</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section id="examples">
+    <h1>{{TITLE}}</h1>
+    <p class="intro">{{INTRO}}</p>
+    <div class="lesson">
+      <div class="picker">
+        <label for="topic">Choose an example</label>
+        <select id="topic"></select>
+        <div id="topics"></div>
+      </div>
+      <article>
+        <div id="step"></div>
+        <h2 id="heading" tabindex="-1"></h2>
+        <p id="model"></p>
+        <div id="pair" class="pair"></div>
+        <p id="notice"></p>
+        <div class="between">
+          <button id="back">Previous</button>
+          <button id="next" class="primary"></button>
+        </div>
+      </article>
+    </div>
+  </section>
+  <section id="browse" hidden>
+    <h1>Explore the boards</h1>
+    <p class="intro">Find a button, see what it says and compare similar pictures. The numbers show the original positions, starting at 1.</p>
+    <div class="filters">
+      <label>Find a word, phrase or ID<input type="search" autocomplete="off" id="search"></label>
+      <label>Board<select id="board"></select></label>
+      <label class="check"><input type="checkbox" id="same">Shared emoji</label>
+      <button id="reset">Reset</button>
+    </div>
+    <p id="status" role="status"></p>
+    <button id="broaden" hidden>Search all boards and pictures</button>
+    <div id="results"></div>
+  </section>
+  <footer>
+    <strong>For communication partners</strong>
+    <p>Use only examples that fit your situation. Anyone can pause or stop. No account, audio or saved responses. Personal boards may use different pictures or positions.</p>
+  </footer>
+</main>
+<dialog aria-labelledby="title">
+  <div class="top"><h2 id="title" tabindex="-1"></h2><button id="close" autofocus>Close</button></div>
+  <div id="details"></div>
+</dialog>
+<script type="application/json" id="data"><!-- data --></script>
+<!-- script -->
+</body>
+</html>

@@ -1,5 +1,19 @@
 {
+  "boardTheme": {
+    "title": "Uiterlijk van het bord",
+    "classic": "Klassiek",
+    "ocean": "Oceaan",
+    "hint": "Kies een stijl voor het bord. Je woorden, afbeeldingen en stem blijven gelijk.",
+    "error": "Opslaan is niet gelukt. De vorige stijl blijft actief. Kies opnieuw een stijl."
+  },
+  "previewPhrase": "Ik wil graag naar het park.",
   "speech": {
+    "playbackFailed": "Het geluid kon niet worden afgespeeld.",
+    "retryPlayback": "Opnieuw proberen",
+    "showMessage": "Bericht tonen",
+    "messageDialog": "Bericht in grote letters",
+    "closeMessage": "Bericht sluiten",
+    "dismissFailure": "Audiomelding sluiten",
     "speak": "SPREKEN",
     "undo": "ONGEDAAN",
     "clear": "WISSEN",

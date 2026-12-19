@@ -3,12 +3,12 @@ import { existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import sharp from 'sharp';
+import { tsImport } from 'tsx/esm/api';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const ROOT  = join(__dir, '..');
 const SYMBOLS_DIR = join(ROOT, 'public', 'symbols', 'custom');
 const ARASAAC_IDS_FILE = join(ROOT, 'src', 'data', 'arasaacIds.ts');
-const BOARDS_FILE = join(ROOT, 'src', 'data', 'defaultBoards.ts');
 
 function labelToFileName(label) {
   return label.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
@@ -64,37 +64,14 @@ export async function getExistingSymbols() {
   }
 }
 
-// Get all boards with their symbols by importing defaultBoards at runtime
+// Read the app's catalog so exports carry the same permanent IDs as the board.
 export async function getBoardsWithSymbols() {
-  // Dynamically read and parse the boards from the TS source
-  const content = await readFile(BOARDS_FILE, 'utf8');
-
-  // Extract board definitions using regex
-  const boards = [];
-  const boardRegex = /id:\s*'([^']+)',\s*name:\s*'([^']+)',\s*emoji:\s*'([^']*)',/g;
-  let match;
-  while ((match = boardRegex.exec(content)) !== null) {
-    boards.push({ id: match[1], name: match[2], emoji: match[3], symbols: [] });
-  }
-
-  // Extract symbols per board — find items arrays
-  for (const board of boards) {
-    const boardPattern = new RegExp(
-      `id:\\s*'${board.id}'[^]*?items:\\s*\\[([^\\]]*(?:\\{[^}]*\\}[^\\]]*)*)]`,
-      's'
-    );
-    const bm = boardPattern.exec(content);
-    if (bm) {
-      const itemsStr = bm[1];
-      const itemRegex = /\{\s*emoji:\s*'([^']*)',\s*label:\s*'([^']*)'/g;
-      let im;
-      while ((im = itemRegex.exec(itemsStr)) !== null) {
-        board.symbols.push({ emoji: im[1], label: im[2] });
-      }
-    }
-  }
-
-  return boards;
+  const { getDefaultBoards, getDefaultSymbols } = await tsImport('../src/data/defaultBoards.ts', import.meta.url);
+  const symbols = getDefaultSymbols();
+  return getDefaultBoards().map(board => ({
+    ...board,
+    symbols: symbols.filter(symbol => symbol.boardId === board.id),
+  }));
 }
 
 export async function approveSymbol({ label, category, subcategory, phrase, imageBase64, arasaacFallbackId }) {

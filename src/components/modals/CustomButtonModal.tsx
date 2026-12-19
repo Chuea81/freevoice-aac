@@ -1,4 +1,10 @@
+import { useTranslation } from 'react-i18next';
+import { useSettingsStore } from '../../store/settingsStore';
+import { BoardIcon } from '../BoardIcon';
+import { displaySymbol } from '../../data/boardVocabulary';
+import { PilotImage } from '../PilotImage';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useModalA11y } from '../../hooks/useModalA11y';
 import { useBoardStore } from '../../store/boardStore';
 import { useSymbolOverridesStore } from '../../store/symbolOverridesStore';
 import { type Board, type Symbol as DbSymbol } from '../../db';
@@ -15,6 +21,7 @@ interface Props {
   // addSymbolToBoard. The board placement dropdown is still shown so the
   // caregiver can move the button to a different board.
   editTarget?: DbSymbol | null;
+  defaultBoardId?: string;
 }
 
 const DEFAULT_PICKER: PickerSelection = { mode: 'emoji', emoji: '⭐' };
@@ -30,7 +37,9 @@ function pickerSelectionFromSymbol(s: DbSymbol): PickerSelection {
   return { mode: 'none', emoji: '' };
 }
 
-export function CustomButtonModal({ open, onClose, editTarget }: Props) {
+export function CustomButtonModal({ open, onClose, editTarget, defaultBoardId }: Props) {
+  const { t } = useTranslation();
+  const ocean = useSettingsStore(s => s.boardTheme === 'ocean');
   const addSymbolToBoard = useBoardStore((s) => s.addSymbolToBoard);
   const updateCustomButton = useBoardStore((s) => s.updateCustomButton);
   const loadSymbols = useBoardStore((s) => s.loadSymbols);
@@ -52,10 +61,23 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
   const [boards, setBoards] = useState<Board[]>([]);
   const [targetBoard, setTargetBoard] = useState<string>(currentBoardId || 'home');
   const [saving, setSaving] = useState(false);
-  const nameInputRef = useRef<HTMLInputElement>(null);
+  const [verified, setVerified] = useState<RecordedAudio | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (saveFailed && !saving) {
+      errorRef.current?.focus({ preventScroll: true });
+      errorRef.current?.closest('.editor-footer')?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [saveFailed, saving]);
+  const pressStart = useRef<EventTarget | null>(null);
+  const dialog = useModalA11y(open, () => { if (!saving) onClose(); });
 
   useEffect(() => {
     if (!open) return;
+    pressStart.current = null;
+    setSaveFailed(false);
+    setVerified(null);
     if (editTarget) {
       setName(editTarget.label);
       setPhrase(editTarget.phrase !== editTarget.label ? editTarget.phrase : '');
@@ -74,12 +96,11 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
       setName('');
       setPhrase('');
       setPicker(DEFAULT_PICKER);
-      setTargetBoard(currentBoardId || 'home');
+      setTargetBoard(defaultBoardId || currentBoardId || 'home');
       setVoiceOption('tts');
       setAudio(null);
     }
-    setTimeout(() => nameInputRef.current?.focus(), 80);
-  }, [open, currentBoardId, editTarget]);
+  }, [open, currentBoardId, defaultBoardId, editTarget]);
 
   useEffect(() => {
     if (!open) return;
@@ -88,7 +109,13 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
 
   const previewEmoji = picker.mode === 'emoji' ? picker.emoji : (picker.imageUrl ? (picker.emoji || '') : (picker.mode === 'symbols' ? picker.emoji : ''));
   const previewImageUrl = picker.imageUrl;
-  const previewLabel = name.trim() || 'Button name';
+  const previewLabel = name.trim() || t('buttonEditor.caption');
+  // Only preview a pack picture if saving the current edit would retain it.
+  const previewPicture = editTarget ? displaySymbol({
+    ...editTarget, label: name.trim(), phrase: phrase.trim() || name.trim(),
+    emoji: previewEmoji, imageUrl: previewImageUrl,
+    audioBlob: voiceOption === 'recording' ? audio?.audioBlob : undefined,
+  }, 'en') : undefined;
 
   // Filter system bar boards out of the placement dropdown — they don't render
   // a regular grid so an Add card can't surface there.
@@ -100,10 +127,12 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
     return home ? [home, ...rest] : items;
   }, [boards]);
 
-  const canSave = name.trim().length > 0 && !saving;
+  const canSave = name.trim().length > 0 && !saving &&
+    (voiceOption === 'tts' || (audio !== null && verified === audio));
 
   const handleSave = useCallback(async () => {
     if (!canSave) return;
+    setSaveFailed(false);
     setSaving(true);
     try {
       const trimmedName = name.trim();
@@ -153,6 +182,8 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
         );
       }
       onClose();
+    } catch {
+      setSaveFailed(true);
     } finally {
       setSaving(false);
     }
@@ -160,16 +191,19 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
 
   const handleResetToDefault = useCallback(async () => {
     if (!editTarget || !isBuiltIn) return;
-    if (!confirm('Reset this button to its original built-in values? Any edits, image, and recording you made will be removed.')) return;
+    if (!confirm(t('buttonEditor.resetConfirm'))) return;
+    setSaveFailed(false);
     setSaving(true);
     try {
       await deleteOverride(editTarget.id);
       await loadSymbols(currentBoardId);
       onClose();
+    } catch {
+      setSaveFailed(true);
     } finally {
       setSaving(false);
     }
-  }, [editTarget, isBuiltIn, deleteOverride, loadSymbols, currentBoardId, onClose]);
+  }, [t, editTarget, isBuiltIn, deleteOverride, loadSymbols, currentBoardId, onClose]);
 
   const handleEnter = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter') handleSave();
@@ -178,40 +212,61 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
   if (!open) return null;
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal custom-button-modal">
-        <h2 className="modal-title">
-          {isEditing
-            ? (isBuiltIn ? '✏️ Edit Built-in Button' : '✏️ Edit Custom Button')
-            : '✨ Create Custom Button'}
+    <div className="modal-overlay"
+      // A touch can synthesize mouse events over the newly mounted dialog.
+      // Only pointer gestures begun here may move focus or activate its controls.
+      onPointerDownCapture={e => { pressStart.current = e.button === 0 ? e.target : null; }}
+      onPointerCancel={() => { pressStart.current = null; }}
+      onMouseDownCapture={e => { if (!pressStart.current) e.preventDefault(); }}
+      onClickCapture={e => {
+        const start = pressStart.current;
+        pressStart.current = null;
+        if (e.detail > 0 && !start) {
+          e.preventDefault();
+          e.stopPropagation();
+        } else if (!saving && start === e.currentTarget && e.target === e.currentTarget) {
+          onClose();
+        }
+      }}>
+      <div className="modal custom-button-modal" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="cbm-title" tabIndex={-1}>
+        <h2 className="modal-title" id="cbm-title">
+          {ocean ? <BoardIcon name="edit" /> : isEditing ? '✏️ ' : '✨ '}
+          {t(isBuiltIn ? 'buttonEditor.editDefault' : isEditing ? 'buttonEditor.edit' : 'buttonEditor.create')}
         </h2>
 
         {/* ── Live preview ── */}
         <div className="cbm-preview-row">
           <div className="cbm-preview-card" aria-hidden="true">
-            <div className="cbm-preview-art">
-              {previewImageUrl ? (
-                <img src={previewImageUrl} alt="" className="cbm-preview-img" />
-              ) : previewEmoji ? (
-                <span className="cbm-preview-emoji">{previewEmoji}</span>
-              ) : (
-                <span className="cbm-preview-text-only">Aa</span>
-              )}
+            <div className="cbm-preview-art" data-picture-id={previewPicture?.pictureId}>
+              <PilotImage picture={previewPicture?.pilot} pictureId={previewPicture?.pictureId} className="cbm-preview-img">
+                {previewImageUrl ? (
+                  <img src={previewImageUrl} alt="" className="cbm-preview-img" />
+                ) : previewEmoji ? (
+                  <span className="cbm-preview-emoji">{previewEmoji}</span>
+                ) : (
+                  <span className="cbm-preview-text-only">Aa</span>
+                )}
+              </PilotImage>
             </div>
             <div className="cbm-preview-label">{previewLabel}</div>
-            <span className="cbm-preview-badge" title="Custom button">★</span>
+            {!isBuiltIn && <span className="cbm-preview-badge">★</span>}
           </div>
-          <p className="cbm-preview-hint">Live preview · this is how the button will look on the board</p>
+          <div className="cbm-preview-hint">
+            <strong>{t('buttonEditor.preview')}</strong>
+            <div className="cbm-preview-speech">
+              {ocean && <BoardIcon name={voiceOption === 'recording' ? 'mic' : 'speak'} />}
+              <bdi>{voiceOption === 'recording' ? t('buttonEditor.clip') : phrase.trim() || name.trim() || t('buttonEditor.phrase')}</bdi>
+            </div>
+          </div>
         </div>
 
         {/* ── Name & Phrase ── */}
         <div className="modal-field">
-          <label htmlFor="cbm-name">Button Name</label>
+          <label htmlFor="cbm-name">{t('buttonEditor.name')}</label>
           <input
             id="cbm-name"
-            ref={nameInputRef}
             type="text"
-            placeholder="What appears under the button"
+            placeholder={t('buttonEditor.nameHint')}
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={handleEnter}
@@ -220,23 +275,23 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
         </div>
 
         <div className="modal-field">
-          <label htmlFor="cbm-phrase">Spoken Phrase</label>
+          <label htmlFor="cbm-phrase">{t('buttonEditor.phrase')}</label>
           <input
             id="cbm-phrase"
             type="text"
-            placeholder={name ? `e.g. "${name}, please"` : 'What the app says when tapped'}
+            placeholder={t('buttonEditor.phraseHint')}
             value={phrase}
             onChange={(e) => setPhrase(e.target.value)}
             onKeyDown={handleEnter}
             maxLength={120}
           />
-          <span className="cbm-field-hint">Defaults to the button name if you leave it blank.</span>
+          <span className="cbm-field-hint">{t('buttonEditor.fallback')}</span>
         </div>
 
         {/* ── Voice option ── */}
         <div className="modal-field">
-          <label>Voice Option</label>
-          <div className="cbm-voice-options" role="radiogroup" aria-label="Voice option">
+          <label>{t('buttonEditor.voice')}</label>
+          <div className="cbm-voice-options" role="radiogroup" aria-label={t('buttonEditor.voice')}>
             <button
               type="button"
               role="radio"
@@ -244,10 +299,10 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
               className={`cbm-voice-option${voiceOption === 'tts' ? ' active' : ''}`}
               onClick={() => setVoiceOption('tts')}
             >
-              <span className="cbm-voice-option-icon" aria-hidden="true">🔊</span>
+              <span className="cbm-voice-option-icon" aria-hidden="true">{ocean ? <BoardIcon name="speak" /> : '🔊'}</span>
               <span>
-                <strong>Use TTS Voice</strong>
-                <small>Speaks the typed phrase using the app's voice.</small>
+                <strong>{t('buttonEditor.tts')}</strong>
+                <small>{t('buttonEditor.ttsHint')}</small>
               </span>
             </button>
             <button
@@ -257,21 +312,21 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
               className={`cbm-voice-option${voiceOption === 'recording' ? ' active' : ''}`}
               onClick={() => setVoiceOption('recording')}
             >
-              <span className="cbm-voice-option-icon" aria-hidden="true">🎤</span>
+              <span className="cbm-voice-option-icon" aria-hidden="true">{ocean ? <BoardIcon name="mic" /> : '🎤'}</span>
               <span>
-                <strong>Use Custom Recording</strong>
-                <small>Record your own voice or upload an audio clip.</small>
+                <strong>{t('buttonEditor.record')}</strong>
+                <small>{t('buttonEditor.recordHint')}</small>
               </span>
             </button>
           </div>
           {voiceOption === 'recording' && (
-            <VoiceRecorder value={audio} onChange={setAudio} />
+            <VoiceRecorder value={audio} onChange={setAudio} onVerified={setVerified} />
           )}
         </div>
 
         {/* ── Image source picker (Emoji · Symbols · Web · Upload · None) ── */}
         <div className="modal-field">
-          <label>Button Image</label>
+          <label>{t('buttonEditor.image')}</label>
           <ImageSourcePicker value={picker} onChange={setPicker} defaultEmojiCategory="people" />
         </div>
 
@@ -279,7 +334,7 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
               original board so the structural data stays consistent) ── */}
         {!isBuiltIn && (
           <div className="modal-field">
-            <label htmlFor="cbm-board">Add to Board</label>
+            <label htmlFor="cbm-board">{t('buttonEditor.place')}</label>
             <select
               id="cbm-board"
               value={targetBoard}
@@ -288,7 +343,7 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
             >
               {placementOptions.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.id === 'home' ? '🏠 Home / Quick Access' : `${b.emoji} ${b.name}`}
+                  {b.id === 'home' ? '🏠 ' + t('buttonEditor.home') : `${b.emoji} ${b.name}`}
                 </option>
               ))}
             </select>
@@ -304,18 +359,22 @@ export function CustomButtonModal({ open, onClose, editTarget }: Props) {
               onClick={handleResetToDefault}
               disabled={saving}
             >
-              ↺ Reset to Default
+              ↺ {t('buttonEditor.reset')}
             </button>
-            <span className="cbm-field-hint">Restores the original built-in image, name, phrase, and TTS voice.</span>
+            <span className="cbm-field-hint">{t('buttonEditor.resetHint')}</span>
           </div>
         )}
 
         {/* ── Actions ── */}
-        <div className="modal-actions">
-          <button className="modal-btn cancel" onClick={onClose} disabled={saving}>Cancel</button>
-          <button className="modal-btn primary" onClick={handleSave} disabled={!canSave}>
-            {saving ? 'Saving…' : isEditing ? 'Update Button' : 'Save Button'}
-          </button>
+        <div className="editor-footer">
+          {!saving && !canSave && <p role="status">{t(!name.trim() ? 'buttonEditor.needName' : 'buttonEditor.needClip')}</p>}
+          {saveFailed && <p role="alert" ref={errorRef} tabIndex={-1}>{t('buttonEditor.saveFailed')}</p>}
+          <div className="modal-actions">
+            <button className="modal-btn cancel" onClick={onClose} disabled={saving}>{t('common.cancel')}</button>
+            <button className="modal-btn primary" onClick={handleSave} disabled={!canSave}>
+              {t(saving ? 'buttonEditor.saving' : isEditing ? 'buttonEditor.update' : 'buttonEditor.save')}
+            </button>
+          </div>
         </div>
       </div>
     </div>

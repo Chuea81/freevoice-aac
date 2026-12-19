@@ -18,6 +18,16 @@ mkdirSync(dist, { recursive: true });
 copyFileSync(join(pub, 'index.html'), join(dist, 'index.html'));
 console.log('✓ dist/index.html (landing page)');
 
+// Keep the homepage assets outside public/ so the /app/ worker never precaches them.
+const landing = join(dist, 'landing');
+cpSync(join(root, 'landing'), landing, { recursive: true });
+const nunito = join(root, 'node_modules', '@fontsource', 'nunito');
+for (const weight of [600, 800, 900]) {
+  const file = `nunito-latin-${weight}-normal.woff2`;
+  copyFileSync(join(nunito, 'files', file), join(landing, file));
+}
+copyFileSync(join(nunito, 'LICENSE'), join(landing, 'Nunito-LICENSE.txt'));
+
 // Copy 404.html for GitHub Pages SPA routing
 if (existsSync(join(pub, '404.html'))) {
   copyFileSync(join(pub, '404.html'), join(dist, '404.html'));
@@ -36,11 +46,8 @@ if (existsSync(join(pub, 'guide.html'))) {
   console.log('✓ dist/guide.html');
 }
 
-// Copy avatar preview (internal review page)
-if (existsSync(join(pub, 'avatar-preview.html'))) {
-  copyFileSync(join(pub, 'avatar-preview.html'), join(dist, 'avatar-preview.html'));
-  console.log('✓ dist/avatar-preview.html');
-}
+// Remove the previous internal preview from incremental builds too.
+rmSync(join(dist, 'avatar-preview.html'), { force: true });
 
 // Copy CNAME
 if (existsSync(join(pub, 'CNAME'))) {

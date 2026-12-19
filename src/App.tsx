@@ -1,11 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Board } from './pages/Board';
 import { ParentMode } from './pages/ParentMode';
 import { Profile } from './pages/Profile';
 import { useSettingsStore } from './store/settingsStore';
 import { useUserProfileStore } from './store/userProfileStore';
-import { useSymbolOverridesStore } from './store/symbolOverridesStore';
 import { useCharacterManifest } from './hooks/useCharacterManifest';
 import { GreetingToast } from './components/GreetingToast/GreetingToast';
 import { EditModeBanner } from './components/EditModeBanner/EditModeBanner';
@@ -15,25 +14,25 @@ function App() {
   const [page, setPage] = useState<'board' | 'parent' | 'profile'>('board');
   const loadFromDb = useSettingsStore((s) => s.loadFromDb);
   const loadProfile = useUserProfileStore((s) => s.loadFromDb);
-  const loadOverrides = useSymbolOverridesStore((s) => s.loadFromDb);
+  const boardTheme = useSettingsStore(s => s.boardTheme);
   const cardStyle = useSettingsStore((s) => s.cardStyle);
   const { i18n } = useTranslation();
 
   useEffect(() => { loadFromDb(); }, [loadFromDb]);
   useEffect(() => { loadProfile(); }, [loadProfile]);
-  useEffect(() => { loadOverrides(); }, [loadOverrides]);
   useCharacterManifest();
 
-  // Card style class
-  useEffect(() => {
+  // Apply both presentation choices before the first board paint.
+  useLayoutEffect(() => {
     const root = document.getElementById('root');
     if (!root) return;
     root.className = cardStyle !== 'colors' ? `card-style-${cardStyle}` : '';
-  }, [cardStyle]);
+    root.toggleAttribute('data-ocean', boardTheme === 'ocean');
+  }, [boardTheme, cardStyle]);
 
   // RTL + language direction
   useEffect(() => {
-    const lang = i18n.language as SupportedLanguage;
+    const lang = i18n.language.split('-')[0] as SupportedLanguage;
     const isRTL = RTL_LANGUAGES.includes(lang);
     document.documentElement.dir = isRTL ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
@@ -53,7 +52,7 @@ function App() {
   }, [i18n.language]);
 
   if (page === 'parent') {
-    return <ParentMode onBack={() => setPage('board')} />;
+    return <ParentMode onBack={() => setPage('board')} onOpenProfile={() => setPage('profile')} />;
   }
   if (page === 'profile') {
     return <Profile onBack={() => setPage('board')} />;

@@ -11,14 +11,17 @@ on:
 jobs:
   audit:
     name: npm audit
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       - name: Run security audit (production deps only)
         # The previously-allowlisted transitive vulns (protobufjs critical,
         # @xmldom/xmldom high) are now patched via `overrides` in package.json,

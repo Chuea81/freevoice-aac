@@ -1,0 +1,82 @@
+[
+  {
+    "topic": "Fruit or juice",
+    "title": "An orange or a drink?",
+    "pair": [
+      371,
+      148
+    ],
+    "model": "If your partner mentions an orange, show the fruit and the juice. Give them time to clarify with a look, gesture, word or another way they prefer.",
+    "notice": "The fruit adds “Orange”. The drink adds “Orange Juice”. If the picture is unavailable, both may show the same fruit. What would make the difference clear?"
+  },
+  {
+    "topic": "A familiar meal",
+    "title": "What does roti look like at home?",
+    "pair": [
+      275,
+      333
+    ],
+    "model": "Look at both paths to Roti. Your partner might use a different word or expect another picture. Let them decide whether either button fits.",
+    "notice": "Keep the places they already use. A family photo can show the kind of bread they mean. Ask before using or sharing a photo."
+  },
+  {
+    "topic": "Two drinks",
+    "title": "A drink in a cup",
+    "pair": [
+      158,
+      159
+    ],
+    "model": "Look at Root Beer and Ginger Ale. Which details help someone find a familiar drink? Try a picture of its usual container if they prefer.",
+    "notice": "Root Beer has a bundled picture. Its backup emoji is the same cup used for Ginger Ale. A cup on its own may mean something different to your partner."
+  },
+  {
+    "topic": "One picture",
+    "title": "When two dishes look alike",
+    "pair": [
+      186,
+      195
+    ],
+    "model": "Tacos and Enchiladas use the same emoji. Ask which features matter to your family, such as the filling or the way the dish is served.",
+    "notice": "Keep the name your partner uses. They may want to talk about the meal without asking to eat it. Check the words that play on a tap."
+  },
+  {
+    "topic": "Family names",
+    "title": "Finding phở",
+    "pair": [
+      256,
+      241
+    ],
+    "model": "Search for “phở”. Compare the result with Noodles. Listen to the name on the family’s device if they want to hear it.",
+    "notice": "These buttons share a bowl. Check whether the spoken name, ingredients or a familiar photo would help tell them apart."
+  },
+  {
+    "topic": "Two paths",
+    "title": "Where is mac and cheese?",
+    "pair": [
+      179,
+      222
+    ],
+    "model": "Find Mac and Cheese on the American and Soul Food boards. Follow the path your partner knows. Their own name for the dish may be different.",
+    "notice": "Both say the same thing. They use different pictures. Keep both familiar positions even when your partner usually picks one."
+  },
+  {
+    "topic": "A closer look",
+    "title": "A jar or a handful?",
+    "pair": [
+      354,
+      362
+    ],
+    "model": "Compare Peanut Butter and Nuts. A picture of a jar or a spread might communicate something different from a picture of nuts.",
+    "notice": "Ask what each image means. Neither picture tells you the ingredients of an actual dish. You can compare pictures without offering food."
+  },
+  {
+    "topic": "At the table",
+    "title": "Asking for chopsticks",
+    "pair": [
+      248,
+      264
+    ],
+    "model": "Model a request for chopsticks on your own board. Notice what it says and what appears in the message. Leave room for your partner to change the subject.",
+    "notice": "Chopsticks asks for a utensil. Bubble Tea names a drink. A refusal, a different choice or no response is fine."
+  }
+]
