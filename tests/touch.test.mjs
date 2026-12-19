@@ -1434,7 +1434,8 @@ test('meal paths are silent and the eight corrected choices speak once while add
       assert.equal(await button.getAttribute('aria-label'), 'Speak ' + phrase);
       if (id === 248) {
         await button.click({ button: 'right' });
-        assert.equal(await page.locator('#cbm-phrase').inputValue(), phrase);
+        // The editor mounts with empty fields and fills them in an effect. Wait for the value.
+        await page.waitForFunction(expected => document.querySelector('#cbm-phrase')?.value === expected, phrase);
         await page.keyboard.press('Escape');
       }
       if (id % 2) await button.press('Space');

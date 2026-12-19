@@ -1477,7 +1477,8 @@ test('sprint five leaves personal words tappable while editing at 200% layout zo
   await word.evaluate(n => n.scrollIntoView({ block: 'center' }));
   await word.tap();
   await page.locator('#cbm-name').waitFor();
-  assert.equal(await page.locator('#cbm-name').inputValue(), 'A long personal caption East');
+  // The editor mounts with empty fields and fills them in an effect. Wait for the value.
+  await page.waitForFunction(() => document.querySelector('#cbm-name')?.value === 'A long personal caption East');
   assert.deepEqual(await spoken(page), []);
 });
 
