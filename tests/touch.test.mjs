@@ -1476,7 +1476,8 @@ test('a missing juice image restores the original fruit on each surface without 
   await page.locator('.speech-token .token-emoji').waitFor();
   await expectOutput(page, ['Apple Juice'], ['Drink apple juice please']);
   await item(149).click({ button: 'right' });
-  await page.locator('.cbm-preview-emoji').waitFor();
+  // The editor mounts with a placeholder picture and fills it in an effect. Wait for the value.
+  await page.locator('.cbm-preview-emoji:text-is("🍎")').waitFor();
   assert.equal(await page.locator('.cbm-preview-emoji').textContent(), '🍎');
   await page.keyboard.press('Escape');
   await page.locator('#btn-settings').tap();
