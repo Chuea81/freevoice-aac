@@ -744,7 +744,7 @@ for (const automatic of [true, false]) {
     assert.equal(await filled.count(), 0);
     await page.locator('.fixed-words button').first().click();
     await page.locator('.search-trigger-btn').click();
-    await page.getByRole('dialog').getByRole('textbox').fill('help');
+    await page.getByRole('dialog').getByRole('searchbox').fill('help');
     await page.locator('.search-result-item').first().click();
     await page.locator('.search-modal').waitFor({ state: 'hidden' });
     assert.equal(await filled.count(), 2);
@@ -1634,8 +1634,8 @@ test('Ocean shows the backup warning before actions even with a long filename at
 });
 
 test('verified Replace all warns about the message before fresh PIN approval in English and Spanish', async t => {
-  for (const lang of ['en', 'es']) {
-    const es = lang === 'es';
+  for (const theme of ['classic', 'ocean', 'high-contrast']) {
+    const es = theme === 'high-contrast';
     const notice = es ? 'Se borrarán el mensaje actual y el borrador escrito.'
       : 'This will clear the current message and typed draft.';
     const replace = es ? 'Reemplazar todo' : 'Replace all';
@@ -1662,9 +1662,13 @@ test('verified Replace all warns about the message before fresh PIN approval in 
       await page.locator('.pin-modal').waitFor({ state: 'hidden' });
     };
     await settings();
-    if (es) {
-      await page.locator('#theme-ocean').click();
+    if (theme === 'classic') {
+      await page.locator('#theme-classic').click();
+      await page.locator('#theme-classic[aria-pressed=true]').waitFor();
+    } else {
       await page.locator('#theme-ocean[aria-pressed=true]').waitFor();
+    }
+    if (es) {
       await page.getByRole('button', { name: 'Alto Contraste', exact: true }).click();
       await page.locator('[data-ocean].card-style-high-contrast').waitFor();
     }
@@ -2105,3 +2109,137 @@ for (const [language, deviceTag, otherTag, phrase] of [
     assert.equal((await spoken(page)).length, 6);
   });
 }
+
+async function setAppearanceFixture(page, choice) {
+  // Model a pre-upgrade profile with and without an explicit appearance.
+  await page.evaluate(async theme => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('FreeVoiceDB');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction('settings', 'readwrite');
+    const settings = tx.objectStore('settings');
+    settings.put({ key: 'onboardingDone', value: 'true' });
+    if (theme) settings.put({ key: 'boardTheme', value: theme });
+    else settings.delete('boardTheme');
+    settings.delete('oceanNoticeDismissed');
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error); });
+    db.close();
+  }, choice);
+}
+
+test('Ocean is the first appearance on a fresh install and saved themes paint correctly online and offline', async t => {
+  const context = await browser.newContext({ locale: 'en-US', viewport: phone, hasTouch: true });
+  t.after(() => context.close());
+  await context.addInitScript(() => {
+    // Watch from document creation, including the loading screen. A late
+    // correction after any frame is a failure even if the final board matches.
+    window.themeFrames = [];
+    const sample = () => {
+      const root = document.querySelector('#root');
+      if (root?.childElementCount) {
+        const theme = root.hasAttribute('data-ocean') ? 'ocean' : 'classic';
+        if (window.themeFrames.at(-1) !== theme) window.themeFrames.push(theme);
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  const visit = async () => {
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    await page.goto(origin + '/app/');
+    return page;
+  };
+  const check = async (page, theme) => {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    assert.deepEqual(await page.evaluate(() => window.themeFrames), [theme]);
+    assert.equal(await page.locator('#root[data-ocean]').count(), theme === 'ocean' ? 1 : 0);
+  };
+  let page = await visit();
+  await page.locator('.welcome-start').waitFor();
+  await check(page, 'ocean');
+  await page.locator('.welcome-start').tap();
+  await page.locator('#symbol-grid .symbol-card').first().waitFor();
+  await check(page, 'ocean');
+  assert.equal(await page.locator('.ocean-notice').count(), 0);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  for (const choice of [null, 'classic', 'ocean']) {
+    await setAppearanceFixture(page, choice);
+    for (const offline of [false, true]) {
+      await page.close();
+      await context.setOffline(offline);
+      page = await visit();
+      await page.locator('#symbol-grid .symbol-card').first().waitFor();
+      await check(page, choice ?? 'ocean');
+      assert.equal(await page.locator('.ocean-notice').count(), choice ? 0 : 1);
+      assert.equal(await page.locator('.fixed-words, #symbol-grid [data-picture]').count(), 0);
+      await page.locator('#btn-settings').tap();
+      await page.locator('#theme-' + (choice ?? 'ocean') + '[aria-pressed=true]').waitFor();
+      for (const key of ['picture-pack', 'healthPictures', 'fixedWords']) {
+        assert.equal(await page.locator('#' + key).getAttribute('aria-checked'), 'false', key);
+      }
+    }
+  }
+});
+
+test('Ocean change notice keeps the board usable, stays dismissed offline and explains device voices in both languages', async t => {
+  for (const es of [false, true]) {
+    const { context, page } = await newDevice(t, { viewport: phone, hasTouch: true });
+    const ready = page.locator('#symbol-grid .symbol-card').first();
+    const notice = page.locator('.ocean-notice');
+    await ready.waitFor();
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.reload();
+    await ready.waitFor();
+    assert.equal(await notice.count(), 0, 'no migration banner after fresh onboarding');
+    if (es) await page.evaluate(() => localStorage.setItem('fv_language', 'es'));
+    await setAppearanceFixture(page, null);
+    await page.reload();
+    await ready.waitFor();
+    await notice.waitFor();
+    assert.equal(await notice.getByRole('status').textContent(), es
+      ? 'Tu tablero ahora usa Océano. Para volver al aspecto anterior, ve a Ajustes → Pantalla → Clásico.'
+      : 'Your board now uses Ocean. To switch back, go to Settings → Display → Classic.');
+    assert.equal(await notice.locator(':focus').count(), 0);
+    await page.locator('#symbol-grid .symbol-card:not(:has(.symbol-card-nav-indicator))').first().tap();
+    const tokens = page.locator('#speech-output .speech-token');
+    const selected = await tokens.first().innerText();
+    await page.locator('#btn-keyboard').tap();
+    const input = page.locator('.speech-keyboard-input');
+    await input.fill('ABC');
+    const before = await spoken(page);
+    const dismiss = notice.getByRole('button', { name: es ? 'Entendido' : 'Got it', exact: true });
+    if (es) await dismiss.press('Enter');
+    else await dismiss.tap();
+    await notice.waitFor({ state: 'detached' });
+    assert.equal(await tokens.first().innerText(), selected);
+    assert.equal(await input.inputValue(), 'ABC');
+    assert.deepEqual(await spoken(page), before);
+    await page.locator('#btn-settings').tap();
+    await page.getByText(es
+      ? 'Las voces de IA aún no están disponibles en el sitio web. FreeVoice usa las voces de tu dispositivo.'
+      : 'AI voices aren’t available on the website yet. FreeVoice uses your device’s voices.', { exact: true }).waitFor();
+    await context.setOffline(true);
+    await page.reload();
+    await ready.waitFor();
+    assert.equal(await notice.count(), 0);
+    assert.equal(await page.locator('#root[data-ocean]').count(), 1);
+  }
+});
+
+test('closing immediately after dismissing Ocean offline does not bring the notice back', async t => {
+  const { context, page } = await newDevice(t, { viewport: phone, hasTouch: true });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await setAppearanceFixture(page, null);
+  await context.setOffline(true);
+  await page.reload();
+  await page.locator('.ocean-notice button').tap();
+  await page.locator('.ocean-notice').waitFor({ state: 'detached' });
+  await page.close();
+  const next = await context.newPage();
+  await next.goto(origin + '/app/');
+  await next.locator('#symbol-grid .symbol-card').first().waitFor();
+  assert.equal(await next.locator('.ocean-notice').count(), 0);
+});

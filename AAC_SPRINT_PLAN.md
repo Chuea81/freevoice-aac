@@ -98,7 +98,9 @@ The decisions below were requested together. A dash in a sprint table means the 
 | 7 | Lead the homepage with Open FreeVoice, an accurate board image and short setup guidance. Correct the public claims and clipboard feedback. | L1–L6, L8 | Mike approved the illustrated opening, wording, real board example, setup order and sharing guidance on 19 December 2026. Publication is separate. |
 | 8 | Use the captions in the currently displayed language for an explicit Sort A-Z. Include personal edits. Never sort automatically on language change. | C14 | Implemented for review in the Sprint 10 candidate. Pending Mike’s choice. |
 | 9 | In First/Then with Speak on Tap off, show a fast phrase silently to the partner. Close returns to the same pair and draft. | C15 | Mike approved the silent partner display. |
-| 10 | Keep Retry when an English device voice disappears. Offer “Choose another device voice” in Settings and require an explicit selection. | C16 | Mike approved explicit device voice replacement. |
+| 10 | Keep Retry when an English device voice disappears. Offer “Choose another device voice” in Settings and require an explicit selection. | C16 | Mike approved explicit device voice replacement. I-001 added temporary default speech while the saved voice is unavailable. |
+| 11 | Use Ocean when there is no saved appearance, including older profiles. Keep saved Classic or Ocean choices. Tell existing users how to return to Classic once. Keep the picture trial, alternate Health pictures and fixed words optional. | I-004, D2 | Mike approved the new default and both notice translations on 19 December 2026. The default supersedes the original Classic rollout. |
+| 12 | Explain that the website uses device voices in English and Spanish. Investigate website AI speech separately. | I-004, C10 | Mike approved both lines on 19 December 2026. The guide and speech engine are unchanged. |
 
 ### First safety sprint
 
@@ -381,6 +383,16 @@ For voluntary observations, make a private copy of the [blank worksheet](docs/aa
 | GitHub dry run | Release engineering · Recheck the filtered candidate. Watch the 10-second worker-control wait during offline restore. The earlier timeout was intermittent. The test remains unchanged. |
 | Follow-up dependencies | Engineering · Reassess the three remaining moderate findings and test translation compatibility before a major i18next upgrade. |
 
+## I-003 and I-004 · Ocean on first use and website speech
+
+The two editor checks now wait for the name and phrase fields as in the deployed version `58c9a7e`. The release comparison includes the same 30 source inputs under `docs/aac-review`.
+
+**First paint.** Read the saved appearance before showing the board. New installs and older profiles with no preference see Ocean. People who chose Classic or Ocean keep that choice online and offline. Only people moving from the old default get a dismissible explanation of Settings → Display → Classic. The notice leaves speech and composition available. No words move between boards and no optional pictures or fixed words turn on automatically.
+
+**OD1 · 1.5 agent-hours · Board.** The [first review](docs/aac-review/1-10_ocean-default.md) found that closing the app while another tab held a database write could bring the notice back. Wait for the dismissal to save before it disappears. If storage rejects the write, allow dismissal for this session. Verify both phone orientations with another tab holding a transaction, immediate close and offline reopen. The [recheck](docs/aac-review/1-10_ocean-default-recheck.md) records the outcome.
+
+**Public information.** The [homepage board](landing/board.png) and [social image](landing/share.png) show the real Ocean board. The [independent website review](docs/aac-review/1-10_website-voices-images.md) covers those images and the English and Spanish device voice explanation. Correcting the guide needs separate approval. Website AI voice support remains research only.
+
 ## Sprint 17 · Refresh the public homepage · 24 agent-hours
 
 This independent web sprint covers [freevoiceaac.app](https://freevoiceaac.app/) in `public/index.html`. Schedule it independently of the art batches. Preserve the direct [communication board](https://freevoiceaac.app/app/) URL, installed app, stored profiles and offline scope. The [independent 1–10 baseline](docs/aac-review/1-10_landing.md) scored **5.8/10**, with Requirements lowest at 4. Five links worked. The landscape launch action started below the fold and the preview looked interactive.
@@ -460,7 +472,7 @@ This independent web sprint covers [freevoiceaac.app](https://freevoiceaac.app/)
 
 ## Sprint 19 · App design review
 
-**Approved direction · 18 December 2026** · Mike approved the board redesign shown in the five comparisons. The first implementation covers the communication board and the choice under Settings → Display → Board appearance. Choose **Ocean** for the redesign or **Classic** for the familiar board. Both new and existing profiles start with Classic until Ocean is selected. This setting is independent of the picture pilot, high contrast, word positions, speech and avatars. Keep the existing selection if a save fails. A full backup includes the setting. Restoring an older profile without it uses Classic.
+**Approved direction · 18 December 2026** · Mike approved the board redesign shown in the five comparisons. The first implementation covers the communication board and the choice under Settings → Display → Board appearance. Choose **Ocean** for the redesign or **Classic** for the familiar board. The first rollout used Classic by default. On 19 December Mike chose Ocean for every profile without a saved choice. This setting is independent of the picture pilot, high contrast, word positions, speech and avatars. Keep the existing selection if a save fails. A full backup includes the setting. Restoring an older profile without it now uses Ocean.
 
 The approval covers the visual direction. Adult artwork, wider app screens and the public site have separate work and review. Keep user observations, Spanish review, physical-device checks and the final release decision open.
 

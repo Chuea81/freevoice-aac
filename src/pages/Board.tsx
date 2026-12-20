@@ -47,6 +47,8 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
   const isSeeded = useBoardStore((s) => s.isSeeded);
   const currentBoardId = useBoardStore((s) => s.currentBoardId);
   const onboardingDone = useSettingsStore((s) => s.onboardingDone);
+  const showOceanNotice = useSettingsStore(s => s.showOceanNotice);
+  const dismissOceanNotice = useSettingsStore(s => s.dismissOceanNotice);
   const loaded = useSettingsStore((s) => s.loaded);
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -122,15 +124,11 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
   // Double-tap zoom prevention is handled by CSS touch-action: manipulation
   // (set globally in index.css). No JS preventDefault needed.
 
-  if (!loaded || !isSeeded) {
-    return (
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        height: '100dvh', background: '#FFF9F0',
-      }}>
-        <p style={{ fontSize: 20, fontWeight: 700, color: '#BDB5A8' }}>{t('common.loading', 'Loading...')}</p>
-      </div>
-    );
+  // Seeding can run in parallel with the settings read. Wait to show
+  // themed content until App can apply the saved appearance before paint.
+  if (!loaded) return null;
+  if (!isSeeded) {
+    return <div className="board-loading" role="status">{t('common.loading', 'Loading...')}</div>;
   }
 
   if (!onboardingDone) {
@@ -143,6 +141,14 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
       <SpeechBar onOpenSettings={onOpenParentMode} onOpenSearch={() => setSearchOpen(true)} onOpenProfile={onOpenProfile} />
       <div className="parent-tap-zone" onClick={handleTripleTap} aria-hidden="true" />
       <div className="board-content">
+        {showOceanNotice && (
+          <div className="ocean-notice">
+            <p role="status" id="ocean-notice-text">{t('boardTheme.notice')}</p>
+            <button type="button" aria-describedby="ocean-notice-text" onClick={dismissOceanNotice}>
+              {t('boardTheme.dismiss')}
+            </button>
+          </div>
+        )}
         <div className="board-shortcuts">
           <div className="board-notices">
             <UpdatePrompt />

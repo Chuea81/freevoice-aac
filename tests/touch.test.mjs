@@ -312,7 +312,7 @@ test('Spanish labels, search, composed speech and English fallback use the inten
   assert.equal((await help.innerText()).includes('Ayuda'), true);
   const position = await help.boundingBox();
   await page.getByRole('button', { name: 'Buscar símbolos' }).tap();
-  await page.getByRole('textbox', { name: 'Buscar símbolos' }).fill('ayuda');
+  await page.getByRole('searchbox', { name: 'Buscar símbolos' }).fill('ayuda');
   await page.getByRole('dialog').getByRole('button', { name: 'Decir Necesito ayuda' }).first().tap();
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.speech-token').last().getAttribute('lang'), 'es');
@@ -326,7 +326,7 @@ test('Spanish labels, search, composed speech and English fallback use the inten
   assert.deepEqual(await page.evaluate(() => window.languages), Array(4).fill('es-ES'));
   // Existing English-only words outside the pilot retain their English voice.
   await page.getByRole('button', { name: 'Buscar símbolos' }).click();
-  await page.getByRole('textbox').fill('orange juice');
+  await page.getByRole('searchbox', { name: 'Buscar símbolos' }).fill('orange juice');
   await page.getByRole('dialog').getByRole('button', { name: 'Decir Drink orange juice please' }).first().click();
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => window.languages.at(-1)), 'en-US');
@@ -852,7 +852,9 @@ test('Ocean keeps the familiar board, speech actions and shortcuts in place and 
       await page.setViewportSize({ width, height });
       await page.evaluate(() => document.fonts.ready);
       // Compare resting geometry. During the tap pulse only the tapped tile scales.
-      await page.waitForFunction(() => !document.querySelector('.symbol-card.speaking'));
+      await page.waitForFunction(selector => !document.querySelector('.symbol-card.speaking') &&
+        [...document.querySelectorAll(selector)].every(node => !node.matches(':active') &&
+          !node.getAnimations().some(a => a.playState === 'running' && a.transitionProperty === 'transform')), targets);
       result.push(await page.locator(targets).evaluateAll(nodes => nodes.map(node => {
         const { x, y, width, height } = node.getBoundingClientRect();
         return [node.getAttribute('aria-label') ?? node.textContent, x, y, width, height];
@@ -872,7 +874,9 @@ test('Ocean keeps the familiar board, speech actions and shortcuts in place and 
   };
   await tap('.welcome-start');
   await tap('#btn-settings');
-  assert.equal(await page.locator('#theme-classic').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#theme-ocean').getAttribute('aria-pressed'), 'true');
+  await tap('#theme-classic');
+  await page.locator('#theme-classic[aria-pressed=true]').waitFor();
   await tap('#picture-pack');
   await page.locator('#picture-pack[aria-checked=true]').waitFor();
   await tap('.settings-back-btn');
@@ -960,17 +964,17 @@ test('a failed board appearance save preserves the previous selection and allows
       return put.call(this, row, ...args);
     };
   });
-  await page.locator('#theme-ocean').tap();
+  await page.locator('#theme-classic').tap();
   const error = page.locator('.theme-setting [role=alert]');
   await error.waitFor();
   const message = await error.boundingBox();
-  const choice = await page.locator('#theme-ocean').boundingBox();
+  const choice = await page.locator('#theme-classic').boundingBox();
   const header = await page.locator('.settings-header').boundingBox();
   assert.ok(choice.y >= header.y + header.height);
   assert.ok(message.y >= choice.y + choice.height && message.y + message.height <= page.viewportSize().height);
-  assert.equal(await page.locator('#theme-classic').getAttribute('aria-pressed'), 'true');
-  await page.locator('#theme-ocean').tap();
-  await page.locator('#theme-ocean[aria-pressed=true]').waitFor();
+  assert.equal(await page.locator('#theme-ocean').getAttribute('aria-pressed'), 'true');
+  await page.locator('#theme-classic').tap();
+  await page.locator('#theme-classic[aria-pressed=true]').waitFor();
   assert.equal(await page.locator('.theme-setting [role=alert]').count(), 0);
 });
 

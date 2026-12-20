@@ -1,5 +1,17 @@
 # FreeVoice 1–10 scorecard
 
+## I-004 · Ocean default, website voices and board images
+
+| Module and reviewed revision | Design | Ease | Look | Feel | Requirements | Lowest | Mean |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Ocean on first use and upgrade](../docs/aac-review/1-10_ocean-default-recheck.md) · `1e4ee4a` | 9 | 9 | 9 | 9p | 9 | 9 | 9.0 |
+| [Website voice explanation](../docs/aac-review/1-10_website-voices-images.md) · `9395bb5` | 9 | 9 | 9 | 9p | 9 | 9 | 9.0 |
+| [Homepage board and social preview](../docs/aac-review/1-10_website-voices-images.md) · `9395bb5` | 9 | 9 | 9 | 9p | 9 | 9 | 9.0 |
+
+Mike chose Ocean for new and existing profiles with no saved appearance. A saved choice wins, including Classic. The one-time notice tells returning users how to switch back. The picture trial, alternate Health pictures and fixed words stay off by default. The [initial review](../docs/aac-review/1-10_ocean-default.md) scored Requirements 8 when another tab delayed a dismissal. [OD1](../AAC_SPRINT_PLAN.md#i-003-and-i-004--ocean-on-first-use-and-website-speech) now saves before hiding the notice.
+
+The website explains device voices in English and Spanish. A simulated previously installed AI voice still required **Use device voice**. The guide needs separate approval. Feel is provisional. Physical iPad, Galaxy, VoiceOver, TalkBack, audible speech, fluent Spanish and participant review remain open for this revision.
+
 ## I-002 · Voice language matching and dependency follow-up
 
 | Module and reviewed revision | Design | Ease | Look | Feel | Requirements | Lowest | Mean |
@@ -100,7 +112,7 @@ The reports retain the original `288813c` findings. C17–20, OC1–3 and OE1–
 
 Mike approved the design on 18 December 2026. D2 passed after fixing [retry visibility at zoom](../docs/aac-review/evidence/ocean-board/error422.png) and [focus in High Contrast](../docs/aac-review/evidence/ocean-board/crumbfocus.png). Lint, build and 96 automated tests passed. The [board controls](../tests/touch.test.mjs) retained their positions in the seven study comparisons. In an additional Chromium layout check, the Home and Medical grids in English and Spanish matched within 0.1 CSS px across seven viewport sizes and seven column settings (Auto and 3–8). The Home breadcrumb is wider to fit the new icon. Dense captions can wrap within a word.
 
-Feel is provisional. Keep Classic as the default. The later D3 results appear above. D1 participant feedback, D4 physical access and language checks, and release approval remain open.
+Feel is provisional. Mike superseded the original default in I-004. Use Ocean unless the person saved Classic. The later D3 results appear above. D1 participant feedback, D4 physical access and language checks, and release approval remain open.
 
 ## Sixth review sprint
 

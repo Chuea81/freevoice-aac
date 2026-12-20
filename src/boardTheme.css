@@ -1,3 +1,44 @@
+/* A neutral shell while IndexedDB resolves the saved appearance. */
+#root:empty { background: #f6f8fa; }
+.board-loading {
+  display: grid;
+  place-items: center;
+  height: 100dvh;
+  background: #fff9f0;
+  color: #48564e;
+  font-size: 20px;
+  font-weight: 700;
+}
+[data-ocean] .board-loading { background: var(--ocean-grid); color: var(--ocean-ink); }
+
+.ocean-notice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--wash);
+  color: var(--ocean-ink);
+  border-bottom: 1px solid var(--rule);
+  font: 700 15px/1.35 var(--font-body);
+}
+.ocean-notice p { margin: 0; overflow-wrap: anywhere; }
+.ocean-notice button {
+  flex: none;
+  margin-inline-start: auto;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--teal);
+  color: var(--paper);
+  font: 800 15px/1.25 var(--font-body);
+  cursor: pointer;
+}
+.ocean-notice button:active { transform: scale(.97); }
+.ocean-notice button:focus-visible { outline: 3px solid var(--ocean-ink); outline-offset: 2px; }
+.board-content:has(.update-banner, .ios-install-banner, .android-install-banner) .ocean-notice { display: none; }
+
 /* These miniatures use the same color cues as the two boards. */
 .theme-setting { margin-block: 8px 16px; color: #17374b; }
 .theme-setting h3 { font: 850 16px/1.3 var(--font-body); }

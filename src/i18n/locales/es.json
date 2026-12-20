@@ -30,6 +30,8 @@
     "needName": "Escribe el nombre del botón para guardar."
   },
   "boardTheme": {
+    "notice": "Tu tablero ahora usa Océano. Para volver al aspecto anterior, ve a Ajustes → Pantalla → Clásico.",
+    "dismiss": "Entendido",
     "title": "Aspecto del tablero",
     "classic": "Clásico",
     "ocean": "Océano",
@@ -387,7 +389,7 @@
     "device": "Voz del dispositivo",
     "useDevice": "Usar voz del dispositivo",
     "subtitle": "Kokoro usa un modelo de voz en inglés en este dispositivo (unos 80 MB). Elige una voz después de descargarlo.",
-    "unavailable": "Kokoro necesita un navegador con aislamiento entre orígenes. Solo habla inglés. Los demás idiomas usan la voz del dispositivo.",
+    "unavailable": "Las voces de IA aún no están disponibles en el sitio web. FreeVoice usa las voces de tu dispositivo.",
     "ready": "Listo · Elige una voz abajo",
     "loading": "Cargando voces guardadas…",
     "failed": "No se pudieron cargar las voces. Revisa la conexión o el almacenamiento.",

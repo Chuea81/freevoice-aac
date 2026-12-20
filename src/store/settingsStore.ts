@@ -3,6 +3,7 @@ import { packVersion, verifyPilot } from '../data/pilotPictures';
 import { db } from '../db';
 
 export type BoardTheme = 'classic' | 'ocean';
+export const defaultBoardTheme: BoardTheme = 'ocean';
 export type LabelPosition = 'below' | 'above' | 'hidden';
 export type ColorScheme = 'default' | 'fitzgerald';
 export type SkinTone = 'default' | 'light' | 'medium-light' | 'medium' | 'medium-dark' | 'dark';
@@ -11,6 +12,8 @@ interface SettingsState {
   gridColumns: number;
   symbolSize: 'small' | 'medium' | 'large';
   boardTheme: BoardTheme;
+  showOceanNotice: boolean;
+  dismissOceanNotice: () => Promise<void>;
   themeSaving: boolean;
   themeError: boolean;
   setBoardTheme: (theme: BoardTheme) => Promise<void>;
@@ -62,19 +65,29 @@ async function persist(key: string, value: string) {
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   gridColumns: 0,
   symbolSize: 'medium',
-  boardTheme: 'classic',
+  boardTheme: defaultBoardTheme,
+  showOceanNotice: false,
+  dismissOceanNotice: async () => {
+    // Someone may close the app as soon as the notice disappears.
+    try {
+      await persist('oceanNoticeDismissed', 'true');
+    } catch {
+      // If storage is unavailable, keep the board clear for this session.
+    }
+    set({ showOceanNotice: false });
+  },
   themeSaving: false,
   themeError: false,
   setBoardTheme: async theme => {
     if (get().themeSaving) return;
-    if (theme === get().boardTheme) {
+    if (theme === get().boardTheme && !get().showOceanNotice) {
       set({ themeError: false });
       return;
     }
     set({ themeSaving: true, themeError: false });
     try {
       await persist('boardTheme', theme);
-      set({ boardTheme: theme });
+      set({ boardTheme: theme, showOceanNotice: false });
     } catch {
       set({ themeError: true });
     } finally {
@@ -126,7 +139,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setFixedWords: (on) => { set({ fixedWords: on }); persist('fixedWords', String(on)); },
   setHealthPictures: (on) => { set({ healthPictures: on }); persist('healthPictures', String(on)); },
   setShowCoreWords: (on) => { set({ showCoreWords: on }); persist('showCoreWords', String(on)); },
-  setOnboardingDone: (done) => { set({ onboardingDone: done }); persist('onboardingDone', String(done)); },
+  setOnboardingDone: (done) => {
+    set({ onboardingDone: done, showOceanNotice: false });
+    // People starting on Ocean have no change to explain on their next visit.
+    void db.settings.bulkPut([
+      { key: 'onboardingDone', value: String(done) },
+      { key: 'oceanNoticeDismissed', value: 'true' },
+    ]);
+  },
   setAndroidInstallDismissed: (dismissed) => { set({ androidInstallDismissed: dismissed }); persist('androidInstallDismissed', String(dismissed)); },
   setTouchDelay: (ms) => { set({ touchDelay: ms }); persist('touchDelay', String(ms)); },
 
@@ -138,7 +158,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({
       pilotEnabled: false, pilotBusy: requested, pilotError: false,
       loaded: true,
-      boardTheme: map.get('boardTheme') === 'ocean' ? 'ocean' : 'classic',
+      showOceanNotice: map.get('onboardingDone') === 'true' && !map.has('boardTheme') &&
+        map.get('oceanNoticeDismissed') !== 'true',
+      boardTheme: map.get('boardTheme') === 'classic' ? 'classic' : defaultBoardTheme,
       ...(map.has('gridColumns') && { gridColumns: Number(map.get('gridColumns')) }),
       ...(map.has('symbolSize') && { symbolSize: map.get('symbolSize') as 'small' | 'medium' | 'large' }),
       ...(map.has('cardStyle') && { cardStyle: map.get('cardStyle') as 'colors' | 'pastel' | 'high-contrast' }),

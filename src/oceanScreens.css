@@ -1,4 +1,4 @@
-/* Ocean is opt-in. Keep communication tiles and their positions in boardTheme.css. */
+/* Keep communication tiles and their positions in boardTheme.css. */
 [data-ocean] {
   --paper: #fff;
   --muted: #425d70;
@@ -61,6 +61,7 @@
   background: var(--paper);
   border-color: var(--rule);
 }
+[data-ocean] .pin-dot:not(.filled) { border-color: var(--muted); }
 [data-ocean] .pin-error { color: var(--danger); }
 [data-ocean] .pin-cancel { padding-inline: 12px; border-radius: 12px; }
 [data-ocean].card-style-high-contrast .pin-modal :is(.pin-key:not(.empty), .pin-cancel) {

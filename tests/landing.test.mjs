@@ -126,7 +126,6 @@ test('launch reaches Help once and the saved board reopens offline with its exis
   await page.waitForFunction(() => window.spoken.length > 0 && navigator.serviceWorker.controller);
   assert.deepEqual(await page.evaluate(() => window.spoken), ['I need help']);
   await page.locator('#btn-settings').tap();
-  await page.locator('#theme-ocean').tap();
   await page.locator('#theme-ocean[aria-pressed=true]').waitFor();
   const context = page.context();
   await page.close();

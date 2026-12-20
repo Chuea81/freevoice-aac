@@ -14,6 +14,7 @@ function App() {
   const [page, setPage] = useState<'board' | 'parent' | 'profile'>('board');
   const loadFromDb = useSettingsStore((s) => s.loadFromDb);
   const loadProfile = useUserProfileStore((s) => s.loadFromDb);
+  const settingsLoaded = useSettingsStore(s => s.loaded);
   const boardTheme = useSettingsStore(s => s.boardTheme);
   const cardStyle = useSettingsStore((s) => s.cardStyle);
   const { i18n } = useTranslation();
@@ -25,10 +26,10 @@ function App() {
   // Apply both presentation choices before the first board paint.
   useLayoutEffect(() => {
     const root = document.getElementById('root');
-    if (!root) return;
+    if (!root || !settingsLoaded) return;
     root.className = cardStyle !== 'colors' ? `card-style-${cardStyle}` : '';
     root.toggleAttribute('data-ocean', boardTheme === 'ocean');
-  }, [boardTheme, cardStyle]);
+  }, [settingsLoaded, boardTheme, cardStyle]);
 
   // RTL + language direction
   useEffect(() => {
@@ -64,8 +65,8 @@ function App() {
         onOpenParentMode={() => setPage('parent')}
         onOpenProfile={() => setPage('profile')}
       />
-      <GreetingToast />
-      <EditModeBanner />
+      {settingsLoaded && <GreetingToast />}
+      {settingsLoaded && <EditModeBanner />}
     </>
   );
 }

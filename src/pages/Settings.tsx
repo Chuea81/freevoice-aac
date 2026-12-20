@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSettingsStore, type LabelPosition, type ColorScheme, type SkinTone } from '../store/settingsStore';
+import { defaultBoardTheme, useSettingsStore, type LabelPosition, type ColorScheme, type SkinTone } from '../store/settingsStore';
 import { useParentStore } from '../store/parentStore';
 import { useBoardStore } from '../store/boardStore';
 import { useFirstThenStore } from '../store/firstThenStore';
@@ -158,7 +158,7 @@ export function Settings({ onBack, onOpenProfile }: { onBack: () => void; onOpen
         showCoreWords: true,
         fixedWords: false,
         healthPictures: false,
-        boardTheme: 'classic', themeSaving: false, themeError: false,
+        boardTheme: defaultBoardTheme, showOceanNotice: false, themeSaving: false, themeError: false,
         pilotEnabled: false, pilotBusy: false, pilotError: false,
         onboardingDone: false,
         androidInstallDismissed: false,
