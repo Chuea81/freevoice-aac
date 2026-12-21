@@ -382,6 +382,16 @@
     "noButtons": "¡Aún no hay botones! Toca + para añadir tu primer botón."
   },
   "voicePrompt": {
+    "automatic": "Automática",
+    "inUse": "En uso",
+    "preview": "Escuchar",
+    "more": "Mostrar todas las voces",
+    "less": "Mostrar menos",
+    "local": "En el dispositivo",
+    "remote": "Puede necesitar internet",
+    "browserHint": "Tu navegador puede usar otra voz. Pruébala sin conexión.",
+    "empty": "Aún no se muestran voces",
+    "noMatch": "No se muestran voces para este idioma",
     "choose": "Elegir otra voz del dispositivo",
     "missing": "La voz guardada no está disponible. FreeVoice usará una voz del dispositivo hasta que vuelva a estar disponible.",
     "apply": "Usar esta voz",

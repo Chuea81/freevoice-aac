@@ -1,6 +1,6 @@
 /* A neutral shell while IndexedDB resolves the saved appearance. */
 #root:empty { background: #f6f8fa; }
-.board-loading {
+.settings-loading, .board-loading {
   display: grid;
   place-items: center;
   height: 100dvh;
@@ -9,6 +9,7 @@
   font-size: 20px;
   font-weight: 700;
 }
+.settings-loading { background: #f6f8fa; color: #334351; }
 [data-ocean] .board-loading { background: var(--ocean-grid); color: var(--ocean-ink); }
 
 .ocean-notice {

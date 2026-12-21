@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useTTSStore, CHILD_VOICE_PRESETS, type KokoroVoice } from '../../store/ttsStore';
-import { primarySpeechLanguage } from '../../utils/voiceDetection';
+import { classifyWebSpeechVoices, primarySpeechLanguage } from '../../utils/voiceDetection';
 import { useTTS, loadKokoro, chooseDeviceVoice } from '../../hooks/useTTS';
+import { DeviceVoices } from './DeviceVoices';
 
-type Preview = { voice?: KokoroVoice; pitch?: number; rate?: number };
+type Preview = { deviceVoiceURI?: string; voice?: KokoroVoice; pitch?: number; rate?: number };
 
 interface VoiceTile {
   id: KokoroVoice;
@@ -51,23 +52,34 @@ const BRITISH_MALE: VoiceTile[] = [
   { id: 'bm_lewis',  label: 'Lewis',  description: 'Deep' },
 ];
 
-function MissingDeviceVoice({ onChoose }: { onChoose: (uri: string) => void }) {
+function readDeviceVoices() {
+  try { return Array.from(window.speechSynthesis?.getVoices() ?? []); }
+  catch { return []; }
+}
+
+function useDeviceVoices() {
+  const [voices, setVoices] = useState(readDeviceVoices);
+  useEffect(() => {
+    const synth = window.speechSynthesis;
+    const refresh = () => setVoices(readDeviceVoices());
+    synth?.addEventListener?.('voiceschanged', refresh);
+    refresh();
+    return () => synth?.removeEventListener?.('voiceschanged', refresh);
+  }, []);
+  return voices;
+}
+
+function MissingDeviceVoice({ voices, onChoose }: {
+  voices: SpeechSynthesisVoice[];
+  onChoose: (uri: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const language = primarySpeechLanguage(i18n.language);
   const saved = useTTSStore(s => s.webSpeechVoiceURI);
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [choice, setChoice] = useState<string | null>(null);
-  useEffect(() => {
-    const synth = window.speechSynthesis;
-    const refresh = () => {
-      try { setVoices(synth?.getVoices() ?? []); } catch { setVoices([]); }
-    };
-    refresh();
-    synth?.addEventListener?.('voiceschanged', refresh);
-    return () => synth?.removeEventListener?.('voiceschanged', refresh);
-  }, []);
   if (!saved || voices.some(v => v.voiceURI === saved)) return null;
-  const replacements = voices.filter(v => primarySpeechLanguage(v.lang) === language && v.voiceURI);
+  const replacements = classifyWebSpeechVoices(voices, language).map(row => row.voice);
+  const none = ['en', 'es'].includes(language) ? 'voicePrompt.none' : 'voicePrompt.noMatch';
   const available = replacements.some(v => v.voiceURI === choice);
   return (
     <div className="voice-actions missing-voice">
@@ -78,7 +90,7 @@ function MissingDeviceVoice({ onChoose }: { onChoose: (uri: string) => void }) {
         <>
           <select aria-label={t('voicePrompt.choose')} value={available ? choice : ''}
             onChange={event => setChoice(event.target.value)}>
-            <option value="">{t(replacements.length ? 'voicePrompt.choose' : 'voicePrompt.none')}</option>
+            <option value="">{t(replacements.length ? 'voicePrompt.choose' : none)}</option>
             {replacements.map(voice =>
               <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} ({voice.lang})</option>
             )}
@@ -104,9 +116,11 @@ export function VoiceSelector() {
   const { speak, cancel, isSpeaking } = useTTS();
 
   const { t, i18n } = useTranslation();
+  const voices = useDeviceVoices();
+  const [sample, setSample] = useState<string | null>(null);
   const english = primarySpeechLanguage(i18n.language) === 'en';
-  const modelSelected = english && activeTier === 'kokoro';
-  const available = self.crossOriginIsolated && english;
+  const available = globalThis.crossOriginIsolated && english;
+  const modelSelected = available && activeTier === 'kokoro';
   const [failed, setFailed] = useState<Preview | null>(null);
   const failedModelPreview = available && kokoroStatus === 'error' && failed && (modelSelected || failed.voice);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -123,12 +137,18 @@ export function VoiceSelector() {
     clearTimeout(timer.current);
     cancel();
     setFailed(null);
+    setSample(options.deviceVoiceURI ?? null);
     const play = async () => {
       const result = await speak(t('previewPhrase'), { ...options, language: i18n.language });
       if (sequence === request.current && result === 'failed') setFailed(options);
     };
     if (delay) timer.current = setTimeout(play, delay);
     else void play();
+  }
+
+  function selectDeviceVoice(uri: string | null) {
+    useTTSStore.getState().setWebSpeechVoiceURI(uri);
+    preview(uri ? { deviceVoiceURI: uri } : {});
   }
 
   function selectModel() {
@@ -188,10 +208,7 @@ export function VoiceSelector() {
             : t('voicePrompt.device')}
         </p>
         {!modelSelected && (
-          <MissingDeviceVoice onChoose={uri => {
-            useTTSStore.getState().setWebSpeechVoiceURI(uri);
-            preview();
-          }} />
+          <MissingDeviceVoice key={i18n.language} voices={voices} onChoose={selectDeviceVoice} />
         )}
         {([
           ['speed', speechRate, setSpeechRate, 0.5, 1.5],
@@ -213,11 +230,16 @@ export function VoiceSelector() {
         <button className="voice-test-btn" onClick={() => isSpeaking ? cancel() : preview()}>
           {isSpeaking ? t('speech.stop') : t('settings.testVoice')}
         </button>
-        {failed && !failedModelPreview && (
+        {failed && !failedModelPreview && !failed.deviceVoiceURI && (
           <div className="voice-actions" role="alert">
             <span>{t('voicePrompt.previewFailed')}</span>
             <button onClick={() => preview(failed)}>{t('voicePrompt.retry')}</button>
           </div>
+        )}
+        {!modelSelected && (
+          <DeviceVoices key={i18n.language} voices={voices} onChoose={selectDeviceVoice}
+            onPreview={deviceVoiceURI => preview({ deviceVoiceURI })}
+            failed={failed?.deviceVoiceURI} playing={isSpeaking ? sample : null} onStop={cancel} />
         )}
       </section>
 

@@ -51,7 +51,10 @@ export interface TTSState {
   // Voice selection
   activeTier: VoiceTier;
   kokoroVoice: KokoroVoice;
-  webSpeechVoiceURI: string | null; // null = use best available
+  webSpeechVoiceURI: string | null; // null = automatic
+  // Keep the original automatic recommendation stable on this device without
+  // turning it into a manual selection or copying it to another device.
+  automaticVoiceURI: string | null;
   personalVoiceAvailable: boolean;
   activeChildPreset: string | null; // null when no child preset is selected
 
@@ -95,6 +98,7 @@ export const useTTSStore = create<TTSState>()(
       activeTier: 'webspeech',
       kokoroVoice: 'af_heart', // Warmest, most natural — best default for a child's AAC
       webSpeechVoiceURI: null,
+      automaticVoiceURI: null,
       personalVoiceAvailable: false,
       activeChildPreset: null,
       speechRate: 0.9,
@@ -138,6 +142,7 @@ export const useTTSStore = create<TTSState>()(
         kokoroVoice: s.kokoroVoice,
         activeChildPreset: s.activeChildPreset,
         webSpeechVoiceURI: s.webSpeechVoiceURI,
+        automaticVoiceURI: s.automaticVoiceURI,
         kokoroDeclined: s.kokoroDeclined,
         kokoroDownloaded: s.kokoroDownloaded,
         speechRate: s.speechRate,
@@ -146,8 +151,11 @@ export const useTTSStore = create<TTSState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {
-          // Older versions defaulted to Kokoro before a download was chosen.
-          if (state.activeTier === 'kokoro' && (state.kokoroDeclined || !state.kokoroDownloaded)) {
+          // Pre-June websites installed and selected Kokoro automatically.
+          // Persist device speech before first render where the worker can't run.
+          // A future change to isolation alone must not restart that download.
+          if (state.activeTier === 'kokoro' &&
+              (!globalThis.crossOriginIsolated || state.kokoroDeclined || !state.kokoroDownloaded)) {
             state.setActiveTier('webspeech');
           }
           state.setHydrated(true);

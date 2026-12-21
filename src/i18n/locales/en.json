@@ -421,6 +421,16 @@
     "noButtons": "No buttons yet! Tap + to add your first button."
   },
   "voicePrompt": {
+    "automatic": "Automatic",
+    "inUse": "In use",
+    "preview": "Preview",
+    "more": "Show all voices",
+    "less": "Show fewer",
+    "local": "On device",
+    "remote": "May need internet",
+    "browserHint": "Your browser may use a different voice. Test it offline.",
+    "empty": "No voices listed yet",
+    "noMatch": "No voices listed for this language",
     "choose": "Choose another device voice",
     "missing": "Your saved voice is unavailable. FreeVoice will use a device voice until it returns.",
     "apply": "Use this voice",

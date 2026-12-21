@@ -210,10 +210,9 @@ function bestAvailableVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoic
   );
 }
 
-function resolveVoice(synth: SpeechSynthesis, voiceURI: string | null, language: string): SpeechSynthesisVoice | null {
+export function resolveDeviceVoice(voices: SpeechSynthesisVoice[], voiceURI: string | null, language: string): SpeechSynthesisVoice | null {
   // A replacement in one language must never force that voice onto a
   // sentence in another language. Re-read the live list for every request.
-  const voices = synth.getVoices();
   const matching = voices.filter(v => primarySpeechLanguage(v.lang) === language);
   const saved = matching.find(v => v.voiceURI === voiceURI);
   if (saved) return saved;
@@ -222,16 +221,14 @@ function resolveVoice(synth: SpeechSynthesis, voiceURI: string | null, language:
   return matching.find(v => v.default) ?? bestAvailableVoice(matching);
 }
 
-/** Seed the store's webSpeechVoiceURI with a sensible default when we first
- *  receive the voice list. Without this, a fresh install has URI=null and any
- *  Web Speech utterance falls through to the browser's robotic default. */
+// Keep pre-existing saved URIs intact. Cache the same recommendation that
+// fresh profiles used before the picker, separately from a deliberate choice.
 function seedVoiceURIIfMissing(): void {
   if (typeof window === 'undefined' || !window.speechSynthesis) return;
-  const { webSpeechVoiceURI, setWebSpeechVoiceURI } = useTTSStore.getState();
-  if (webSpeechVoiceURI) return;
-  const voices = window.speechSynthesis.getVoices();
-  const best = bestAvailableVoice(voices);
-  if (best) setWebSpeechVoiceURI(best.voiceURI);
+  const { automaticVoiceURI } = useTTSStore.getState();
+  if (automaticVoiceURI) return;
+  const best = bestAvailableVoice(window.speechSynthesis.getVoices());
+  if (best) useTTSStore.setState({ automaticVoiceURI: best.voiceURI });
 }
 
 function onVoicesChanged(): void {
@@ -364,14 +361,20 @@ async function playPcm(playback: Playback, pcm: ArrayBuffer, sampleRate: number,
 
 function startWebSpeech(
   playback: Playback, text: string, voiceURI: string | null,
-  rate: number, pitch: number, volume: number, lang: string,
+  rate: number, pitch: number, volume: number, lang: string, previewOnly = false,
 ) {
   const synth = window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance !== 'function') {
     playback.finish('failed');
     return;
   }
-  const voice = resolveVoice(synth, voiceURI, primarySpeechLanguage(lang));
+  const voice = resolveDeviceVoice(synth.getVoices(), voiceURI, primarySpeechLanguage(lang));
+  // A requested sample must never demonstrate a different voice if its
+  // device entry disappears between rendering the row and tapping Preview.
+  if (previewOnly && voice?.voiceURI !== voiceURI) {
+    playback.finish('failed');
+    return;
+  }
   // An empty list is common on the first tap. Leaving voice unset lets
   // the engine speak immediately with its default for the requested language.
   const utterance = new SpeechSynthesisUtterance(text);
@@ -395,7 +398,7 @@ function startWebSpeech(
   synth.speak(utterance);
 }
 
-export function speak(text: string, overrides?: { voice?: KokoroVoice; pitch?: number; rate?: number; volume?: number; language?: string }): Promise<SpeechOutcome> {
+export function speak(text: string, overrides?: { voice?: KokoroVoice; deviceVoiceURI?: string; pitch?: number; rate?: number; volume?: number; language?: string }): Promise<SpeechOutcome> {
   if (!text.trim()) return Promise.resolve('cancelled');
   const playback = beginPlayback();
   try {
@@ -405,7 +408,8 @@ export function speak(text: string, overrides?: { voice?: KokoroVoice; pitch?: n
     const pitch = overrides?.pitch ?? state.speechPitch;
     const volume = overrides?.volume ?? state.speechVolume;
     const lang = speechLangFor(overrides?.language ?? i18n.language);
-    const model = primarySpeechLanguage(lang) === 'en' && (state.activeTier === 'kokoro' || !!overrides?.voice);
+    const model = globalThis.crossOriginIsolated && !overrides?.deviceVoiceURI &&
+      primarySpeechLanguage(lang) === 'en' && (state.activeTier === 'kokoro' || !!overrides?.voice);
     const processed = useBoardStore.getState().getPronunciation(text, model ? voice : '');
     if (model) {
       const id = String(++speakBatch);
@@ -428,7 +432,8 @@ export function speak(text: string, overrides?: { voice?: KokoroVoice; pitch?: n
       if (state.kokoroStatus === 'ready') pendingSynthesis.send();
       else loadKokoro();
     } else {
-      startWebSpeech(playback, processed, state.webSpeechVoiceURI, rate, pitch, volume, lang);
+      const uri = overrides?.deviceVoiceURI ?? state.webSpeechVoiceURI ?? state.automaticVoiceURI;
+      startWebSpeech(playback, processed, uri, rate, pitch, volume, lang, !!overrides?.deviceVoiceURI);
     }
   } catch {
     playback.finish('failed');
@@ -496,7 +501,7 @@ export function useTTS() {
 
   useEffect(() => {
     const { activeTier, kokoroDownloaded, kokoroStatus, kokoroDeclined } = useTTSStore.getState();
-    if (activeTier === 'kokoro' && kokoroDownloaded && !kokoroDeclined && kokoroStatus === 'idle') {
+    if (globalThis.crossOriginIsolated && activeTier === 'kokoro' && kokoroDownloaded && !kokoroDeclined && kokoroStatus === 'idle') {
       loadKokoro();
     }
   }, []);

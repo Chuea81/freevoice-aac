@@ -145,7 +145,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     void db.settings.bulkPut([
       { key: 'onboardingDone', value: String(done) },
       { key: 'oceanNoticeDismissed', value: 'true' },
-    ]);
+    ]).catch(() => {
+      // Keep this session usable even if storage rejects setup. The next
+      // launch reads the last successfully saved settings.
+    });
   },
   setAndroidInstallDismissed: (dismissed) => { set({ androidInstallDismissed: dismissed }); persist('androidInstallDismissed', String(dismissed)); },
   setTouchDelay: (ms) => { set({ touchDelay: ms }); persist('touchDelay', String(ms)); },

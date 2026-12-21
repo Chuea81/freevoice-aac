@@ -790,6 +790,8 @@ test('picture trial keeps familiar targets and carries meaning through search, t
   await help.click({ button: 'right' });
   await page.locator('.cbm-preview-img[data-picture=help]').waitFor();
   await page.locator('#cbm-name').fill('My word');
+  await page.locator('.cbm-preview-card').getByText('My word', { exact: true }).waitFor();
+  await page.locator('.cbm-preview-art .cbm-preview-emoji').waitFor();
   assert.equal(await page.locator('.cbm-preview-img[data-picture=help]').count(), 0);
   await page.keyboard.press('Escape');
   await tap('#btn-settings');
@@ -1294,6 +1296,8 @@ test('Spanish picture IDs survive search, speech, First/Then and changes to an e
   await home.click({ button: 'right' });
   await page.locator('.cbm-preview-art' + pick(19)).waitFor();
   await page.locator('#cbm-name').fill('My own signal');
+  await page.locator('.cbm-preview-card').getByText('My own signal', { exact: true }).waitFor();
+  await page.locator('.cbm-preview-art .cbm-preview-emoji').waitFor();
   assert.equal(await page.locator('.cbm-preview-art[data-picture-id]').count(), 0);
   await page.keyboard.press('Escape');
   await tap('#btn-settings');
@@ -1358,6 +1362,8 @@ test('bedtime uses the same local water picture and emoji in the board, message,
   await card(842).click({ button: 'right' });
   await water('.cbm-preview-art');
   await page.locator('#cbm-name').fill('My drink');
+  await page.locator('.cbm-preview-card').getByText('My drink', { exact: true }).waitFor();
+  await page.locator('.cbm-preview-art .cbm-preview-emoji').waitFor();
   assert.equal(await page.locator('.cbm-preview-art img').count(), 0);
   await page.keyboard.press('Escape');
   await page.locator('#btn-settings').tap();
@@ -1510,4 +1516,34 @@ test('compact meal labels wrap between whole words when each word fits', async t
       });
     }));
   }
+});
+
+test('the first editor frame already contains the name, phrase and picture of the chosen tile', async t => {
+  const page = await launch(t, { width: 390, height: 844 });
+  await page.locator('.welcome-start').tap();
+  const help = page.locator('.symbol-card[data-picture-id="default-19"]');
+  await help.scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    const snapshot = () => ({
+      name: document.querySelector('#cbm-name')?.value,
+      phrase: document.querySelector('#cbm-phrase')?.value,
+      picture: document.querySelector('.cbm-preview-emoji')?.textContent,
+    });
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('#cbm-name')) return;
+      observer.disconnect();
+      window.editorMounted = snapshot();
+      requestAnimationFrame(() => { window.editorFrame = snapshot(); });
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await help.click({ button: 'right' });
+  await page.waitForFunction(() => !!window.editorFrame);
+  const expected = { name: 'Help', phrase: 'I need help', picture: '🆘' };
+  assert.deepEqual(await page.evaluate(() => window.editorMounted), expected);
+  assert.deepEqual(await page.evaluate(() => window.editorFrame), expected);
+  await page.locator('#cbm-name').fill('Call home');
+  await page.keyboard.press('Escape');
+  await help.click({ button: 'right' });
+  assert.equal(await page.locator('#cbm-name').inputValue(), 'Help');
 });

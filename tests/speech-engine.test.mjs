@@ -16,6 +16,7 @@ globalThis.Worker = class {
 };
 
 function useKokoro() {
+  globalThis.crossOriginIsolated = true;
   useTTSStore.setState({ activeTier: 'kokoro', kokoroStatus: 'ready' });
 }
 
@@ -121,4 +122,7 @@ test('voice matching accepts both separators and compares the whole primary lang
   assert.equal(primarySpeechLanguage(undefined), '');
   const voices = tags.map(lang => ({ name: lang, lang, voiceURI: lang, localService: true }));
   assert.deepEqual(classifyWebSpeechVoices(voices).map(row => row.voice.lang), tags.slice(0, 4));
+  assert.deepEqual(classifyWebSpeechVoices([...voices, voices[4]], 'es-MX').map(row => row.voice.lang),
+    ['es_ES', 'ES-MX']);
+  assert.deepEqual(classifyWebSpeechVoices(voices, 'fr'), []);
 });

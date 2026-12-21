@@ -41,6 +41,16 @@ interface Props {
   onOpenProfile?: () => void;
 }
 
+function WaitingForSettings() {
+  const { t } = useTranslation();
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWaiting(true), 500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return waiting ? <div className="settings-loading" role="status">{t('common.loading')}</div> : null;
+}
+
 export function Board({ onOpenParentMode, onOpenProfile }: Props) {
   const { t } = useTranslation();
   const seedDatabase = useBoardStore((s) => s.seedDatabase);
@@ -126,7 +136,7 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
 
   // Seeding can run in parallel with the settings read. Wait to show
   // themed content until App can apply the saved appearance before paint.
-  if (!loaded) return null;
+  if (!loaded) return <WaitingForSettings />;
   if (!isSeeded) {
     return <div className="board-loading" role="status">{t('common.loading', 'Loading...')}</div>;
   }

@@ -8,6 +8,7 @@ import { preview } from 'vite';
 
 let browser, server, origin;
 let previousBuild = false;
+let productionServer;
 let missingPilotFile = false;
 
 before(async () => {
@@ -22,6 +23,7 @@ before(async () => {
             res.end();
             return;
           }
+          if (productionServer) return productionServer.middlewares(req, res, next);
           if (!previousBuild || req.url !== '/app/sw.js') return next();
           res.setHeader('Content-Type', 'application/javascript');
           res.setHeader('Cache-Control', 'no-cache');
@@ -794,6 +796,66 @@ test('communication labels slider values, previews Spanish and retries a failed 
   assert.deepEqual(await spoken(page), Array(2).fill(['Quiero ir al parque, por favor.', 'es-ES']));
 });
 
+const savedAI = {
+  activeTier: 'kokoro', kokoroVoice: 'af_heart', activeChildPreset: null,
+  webSpeechVoiceURI: null, kokoroDeclined: false, kokoroDownloaded: true,
+  speechRate: 0.9, speechPitch: 1.1, speechVolume: 1,
+};
+
+for (const upgrade of [false, true]) {
+  test('saved AI voice uses device speech on first tap ' + (upgrade ? 'after Update' : 'offline'), async t => {
+    // Release checks can supply the real prior dist. CI exercises the same
+    // service-worker transition using the previous-build fixture above.
+    previousBuild = upgrade;
+    t.after(async () => {
+      previousBuild = false;
+      await productionServer?.close();
+      productionServer = undefined;
+    });
+    if (upgrade && process.env.AAC_PREVIOUS_DIST) {
+      productionServer = await preview({
+        configFile: false, build: { outDir: process.env.AAC_PREVIOUS_DIST },
+        preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error',
+      });
+    }
+    const { context, page } = await newDevice(t, { viewport: phone, hasTouch: true });
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.evaluate(state => localStorage.setItem('freevoice-tts', JSON.stringify({ state, version: 0 })), savedAI);
+    const workers = [];
+    page.on('worker', worker => workers.push(worker.url()));
+    if (upgrade) {
+      previousBuild = false;
+      await productionServer?.close();
+      productionServer = undefined;
+      await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
+      await Promise.all([
+        page.waitForEvent('framenavigated', frame => frame === page.mainFrame()),
+        page.getByRole('button', { name: 'Update', exact: true }).tap(),
+      ]);
+    } else {
+      await context.setOffline(true);
+      await page.reload();
+    }
+    await page.locator('.symbol-card[data-picture-id="default-19"]').tap();
+    assert.equal(await page.evaluate(() => self.crossOriginIsolated), false);
+    assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
+    assert.equal(await page.locator('.speech-failure').count(), 0);
+    await page.locator('#btn-settings').tap();
+    assert.equal(await page.locator('.voice-current').innerText(), 'Device voice');
+    await page.locator('.device-voices .device-choice').first().waitFor();
+    const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-tts')).state);
+    assert.equal(settings.activeTier, 'webspeech');
+    assert.equal(settings.kokoroVoice, savedAI.kokoroVoice);
+    assert.equal(settings.speechPitch, savedAI.speechPitch);
+    // Newly available isolation is not a new opt-in.
+    await page.addInitScript(() => Object.defineProperty(window, 'crossOriginIsolated', { value: true }));
+    await page.reload();
+    await page.locator('.quickfire-btn').first().tap();
+    assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
+    assert.deepEqual(workers, []);
+  });
+}
+
 test('communication download consent, cancellation, cached voice, crash and Retry keep one engine', async t => {
   const { page } = await newDevice(t, { viewport: phone });
   await page.addInitScript(() => {
@@ -1174,7 +1236,7 @@ test('sprint four keeps a missing device voice through Cancel and previews a con
   assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
   await choose.click();
   await page.locator('.missing-voice select').selectOption('test:en');
-  await page.getByRole('button', { name: 'Use this voice' }).click();
+  await page.locator('.missing-voice').getByRole('button', { name: 'Use this voice', exact: true }).click();
   assert.equal(await selected(), 'test:en');
   assert.deepEqual(await spoken(page), [['I need help', 'en-US'], ['I want to go to the park, please.', 'en-US']]);
   await page.reload();
@@ -2138,7 +2200,7 @@ test('Ocean is the first appearance on a fresh install and saved themes paint co
     window.themeFrames = [];
     const sample = () => {
       const root = document.querySelector('#root');
-      if (root?.childElementCount) {
+      if (root?.childElementCount && !root.querySelector('.settings-loading')) {
         const theme = root.hasAttribute('data-ocean') ? 'ocean' : 'classic';
         if (window.themeFrames.at(-1) !== theme) window.themeFrames.push(theme);
       }
@@ -2242,4 +2304,235 @@ test('closing immediately after dismissing Ocean offline does not bring the noti
   await next.goto(origin + '/app/');
   await next.locator('#symbol-grid .symbol-card').first().waitFor();
   assert.equal(await next.locator('.ocean-notice').count(), 0);
+});
+
+test('a failed setup write leaves speech available without a rejected promise', async t => {
+  const context = await browser.newContext({ hasTouch: true, viewport: phone, locale: 'en-US' });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      if (this.name === 'settings' && row?.key === 'onboardingDone') {
+        window.setupRejected = true;
+        throw new DOMException('Setup quota test', 'QuotaExceededError');
+      }
+      return put.call(this, row, ...args);
+    };
+    window.spoken = [];
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    Object.defineProperty(window, 'speechSynthesis', { value: Object.assign(new EventTarget(), {
+      getVoices: () => [], cancel() {}, resume() {},
+      speak(u) { if (u.text) window.spoken.push(u.text); queueMicrotask(() => u.onend?.()); },
+    }) });
+  });
+  await page.goto(origin + '/app/');
+  await page.locator('.welcome-start').tap();
+  await page.waitForFunction(() => window.setupRejected);
+  await page.locator('.quickfire-btn').first().tap();
+  await page.waitForFunction(() => window.spoken.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.spoken), ['I need help']);
+  assert.deepEqual(errors, []);
+});
+
+test('slow settings show neutral status before the first saved Classic frame', async t => {
+  const { page } = await newDevice(t, { viewport: phone, hasTouch: true });
+  await setAppearanceFixture(page, 'classic');
+  await page.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    const pending = [];
+    IDBFactory.prototype.open = function (...args) {
+      const request = open.apply(this, args);
+      if (args[0] === 'FreeVoiceDB') {
+        const intercept = event => {
+          event.stopImmediatePropagation();
+          pending.push(() => request.dispatchEvent(new Event('success')));
+        };
+        request.addEventListener('success', intercept, { once: true });
+      }
+      return request;
+    };
+    window.finishSettings = () => pending.forEach(resume => resume());
+  });
+  await page.reload();
+  const status = page.locator('.settings-loading[role=status]');
+  await status.waitFor();
+  assert.ok((await status.textContent()).length > 0);
+  assert.equal(await status.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(246, 248, 250)');
+  assert.equal(await page.locator('#root[data-ocean], .board-loading, #speech-bar').count(), 0);
+  await page.evaluate(() => window.finishSettings());
+  await page.locator('#speech-bar').waitFor();
+  assert.equal(await status.count(), 0);
+  assert.equal(await page.locator('#root[data-ocean]').count(), 0);
+});
+
+async function publishDeviceVoices(page, voices) {
+  await page.evaluate(list => {
+    speechSynthesis.getVoices = () => list;
+    speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+  }, voices);
+}
+
+for (const language of ['en', 'es']) {
+  test('device voice list in ' + language + ' handles late discovery, samples and deliberate selection', async t => {
+    const { page } = await newDevice(t, { viewport: phone, hasTouch: true });
+    const es = language === 'es';
+    await page.evaluate(language => localStorage.setItem('fv_language', language), language);
+    await page.reload();
+    await page.locator('#btn-settings').waitFor();
+    await publishDeviceVoices(page, []);
+    await page.locator('#btn-settings').tap();
+    const panel = page.locator('.device-voices');
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-tts')).state.webSpeechVoiceURI);
+    const last = () => page.evaluate(() => window.utterances.at(-1)?.voice?.voiceURI);
+    const auto = panel.locator('.device-default');
+    await panel.getByText(es ? 'Aún no se muestran voces' : 'No voices listed yet', { exact: true }).waitFor();
+    assert.equal(await auto.getAttribute('aria-pressed'), 'true');
+    const other = { name: 'Not a match', lang: es ? 'en-US' : 'es-MX', voiceURI: 'out' };
+    await publishDeviceVoices(page, [other]);
+    await panel.getByText(es ? 'No se muestran voces para este idioma' : 'No voices listed for this language').waitFor();
+    assert.equal(await panel.locator('.device-row').count(), 0);
+    const a = { name: 'Local A', lang: es ? 'es_ES' : 'en_US', voiceURI: 'device:a', default: true, localService: true };
+    const b = { name: 'Remote B', lang: es ? 'es-MX' : 'en-GB', voiceURI: 'device:b', localService: false };
+    await publishDeviceVoices(page, [a, other, a]);
+    await panel.getByText('Local A').waitFor();
+    assert.equal(await panel.locator('.device-row').count(), 1);
+    assert.ok((await panel.innerText()).includes(a.lang));
+    await publishDeviceVoices(page, [other, a, b]);
+    const row = panel.locator('.device-row').filter({ hasText: 'Remote B' });
+    const preview = row.getByRole('button', { name: /^(Preview|Escuchar).*Remote B/ });
+    await preview.waitFor();
+    assert.ok((await row.innerText()).includes(es ? 'Puede necesitar internet' : 'May need internet'));
+    await preview.press('Enter');
+    assert.equal(await last(), b.voiceURI);
+    assert.equal(await saved(), null);
+    assert.equal((await spoken(page)).at(-1)[1], b.lang);
+    await page.evaluate(() => { window.speechMode = 'pending'; });
+    await preview.tap();
+    await row.locator('.device-preview').filter({ hasText: es ? /para/i : /stop/i }).tap();
+    assert.equal(await saved(), null);
+    await page.evaluate(() => { window.speechMode = 'complete'; });
+    await row.locator('.device-choice').tap();
+    assert.equal(await saved(), b.voiceURI);
+    assert.equal(await last(), b.voiceURI);
+    assert.equal(await row.locator('.device-choice').getAttribute('aria-pressed'), 'true');
+    assert.equal(await row.getAttribute('data-current'), 'true');
+    await publishDeviceVoices(page, [a]);
+    await page.locator('.missing-voice').waitFor();
+    assert.equal(await saved(), b.voiceURI);
+    await publishDeviceVoices(page, [a, b]);
+    await page.locator('.missing-voice').waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.locator('#btn-settings').waitFor();
+    await publishDeviceVoices(page, [a, b]);
+    await page.locator('.quickfire-btn').first().tap();
+    assert.equal(await last(), b.voiceURI);
+    await page.locator('#btn-settings').tap();
+    await auto.tap();
+    assert.equal(await saved(), null);
+    assert.equal(await last(), a.voiceURI);
+    await page.reload();
+    await page.locator('#btn-settings').tap();
+    assert.equal(await auto.getAttribute('aria-pressed'), 'true');
+    assert.equal(await saved(), null);
+  });
+}
+
+test('forty device voices stay reachable by keyboard and touch in both themes and high contrast', async t => {
+  const { page } = await newDevice(t, { viewport: phone, hasTouch: true });
+  const voices = Array.from({ length: 40 }, (_, i) => ({
+    name: 'Voice ' + (i + 1) + (i === 39 ? ' LongName'.repeat(7) : ''),
+    lang: i % 2 ? 'en_US' : 'en-GB', voiceURI: 'choice:' + i, localService: i % 2 === 0,
+  }));
+  await publishDeviceVoices(page, voices);
+  await page.locator('#btn-settings').tap();
+  const list = page.locator('.device-voices');
+  const more = list.locator('.device-more');
+  await more.waitFor();
+  assert.equal(await list.locator('.device-row').count(), 3);
+  await more.press('Enter');
+  await page.keyboard.press('Tab');
+  assert.ok(await list.locator('.device-choice').first().evaluate(node => document.activeElement === node));
+  assert.equal(await list.locator('.device-row').count(), 40);
+  await page.evaluate(() => { window.speechMode = 'fail'; });
+  const last = list.locator('.device-row').last();
+  await last.locator('.device-preview').tap();
+  const retry = last.getByRole('button', { name: 'Retry', exact: true });
+  await retry.waitFor();
+  await page.waitForFunction(() => {
+    const node = document.querySelector('.device-error button');
+    const rect = node?.getBoundingClientRect();
+    return rect && rect.bottom <= innerHeight && rect.top >= 0 &&
+      node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  });
+  await page.evaluate(() => { window.speechMode = 'complete'; });
+  await retry.press('Enter');
+  await retry.waitFor({ state: 'hidden' });
+  assert.ok(await last.locator('.device-preview').evaluate(node => node === document.activeElement));
+  assert.equal(await page.evaluate(() => window.utterances.at(-1).voice.voiceURI), 'choice:39');
+  await last.locator('.device-choice').tap();
+  await more.press('Enter');
+  await list.getByText(/^Voice 40 /).waitFor();
+  assert.equal(await list.locator('.device-choice[aria-pressed=true]').count(), 1);
+  for (const theme of ['classic', 'ocean']) {
+    await page.locator('#theme-' + theme).click();
+    await page.locator('#theme-' + theme + '[aria-pressed=true]').waitFor();
+    for (const style of ['High Contrast', 'Colors']) {
+      await page.getByRole('button', { name: style, exact: true }).click();
+      for (const [width, height] of [[390, 844], [768, 1024], [844, 390], [1366, 768], [422, 195]]) {
+        await page.setViewportSize({ width, height });
+        assert.ok(await list.evaluate(root => root.scrollWidth <= root.clientWidth &&
+          [...root.querySelectorAll('button')].every(b => b.clientWidth >= 44 && b.clientHeight >= 44 &&
+            b.scrollWidth <= b.clientWidth + 1)), theme + ' ' + style + ' ' + width);
+      }
+    }
+  }
+});
+
+test('automatic speech keeps its initial recommendation and an offline preview failure never changes it', async t => {
+  const { page } = await newDevice(t, { viewport: phone, hasTouch: true });
+  const start = { name: 'Test', voiceURI: 'test:en', lang: 'en-US', localService: true };
+  const other = { name: 'Other', voiceURI: 'other', lang: 'en-AU', localService: false, default: true };
+  await publishDeviceVoices(page, [other, start]);
+  const help = page.locator('.quickfire-btn').first();
+  const last = () => page.evaluate(() => window.utterances.at(-1).voice.voiceURI);
+  await help.tap();
+  assert.equal(await last(), start.voiceURI);
+  await page.locator('#btn-settings').tap();
+  await page.evaluate(() => { window.speechMode = 'fail'; });
+  await page.locator('.device-preview').first().tap();
+  assert.equal(await last(), other.voiceURI);
+  await page.locator('.voice-actions[role=alert]').waitFor();
+  await publishDeviceVoices(page, [start]);
+  await page.evaluate(() => { window.speechMode = 'complete'; });
+  await page.locator('.voice-actions[role=alert] button').tap();
+  assert.equal((await spoken(page)).length, 2, 'a vanished sample must not play a different voice');
+  await page.locator('.settings-back-btn').tap();
+  await help.tap();
+  assert.equal(await last(), start.voiceURI);
+});
+
+test('Automatic reflects a different language without clearing the saved voice', async t => {
+  const { page } = await newDevice(t, { viewport: phone, hasTouch: true });
+  const voices = [
+    { name: 'English', lang: 'en-US', voiceURI: 'test:en', default: true },
+    { name: 'Spanish', lang: 'es_MX', voiceURI: 'test:es' },
+  ];
+  await publishDeviceVoices(page, voices);
+  await page.locator('#btn-settings').tap();
+  await page.locator('.device-choice').tap();
+  await page.evaluate(() => localStorage.setItem('fv_language', 'es'));
+  await page.reload();
+  await page.locator('#btn-settings').waitFor();
+  await publishDeviceVoices(page, voices);
+  await page.locator('#btn-settings').tap();
+  const auto = page.locator('.device-default');
+  assert.equal(await auto.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.device-choice').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('.device-row').getAttribute('data-current'), 'true');
+  await auto.tap();
+  assert.equal(await page.evaluate(() => window.utterances.at(-1).voice.voiceURI), 'test:es');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-tts')).state.webSpeechVoiceURI), 'test:en');
 });

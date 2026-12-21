@@ -37,7 +37,14 @@ function pickerSelectionFromSymbol(s: DbSymbol): PickerSelection {
   return { mode: 'none', emoji: '' };
 }
 
-export function CustomButtonModal({ open, onClose, editTarget, defaultBoardId }: Props) {
+export function CustomButtonModal({ open, ...props }: Props) {
+  if (!open) return null;
+  return <ButtonEditor key={props.editTarget?.id ?? 'create'} {...props} />;
+}
+
+// A new editing session starts with the real symbol. Renders for the same
+// target (including a delayed board list) must not replace unsaved edits.
+function ButtonEditor({ onClose, editTarget, defaultBoardId }: Omit<Props, 'open'>) {
   const { t } = useTranslation();
   const ocean = useSettingsStore(s => s.boardTheme === 'ocean');
   const addSymbolToBoard = useBoardStore((s) => s.addSymbolToBoard);
@@ -53,13 +60,15 @@ export function CustomButtonModal({ open, onClose, editTarget, defaultBoardId }:
   // are edited directly in db.symbols.
   const isBuiltIn = !!editTarget && editTarget.id.startsWith('default-');
 
-  const [name, setName] = useState('');
-  const [phrase, setPhrase] = useState('');
-  const [picker, setPicker] = useState<PickerSelection>(DEFAULT_PICKER);
-  const [voiceOption, setVoiceOption] = useState<VoiceOption>('tts');
-  const [audio, setAudio] = useState<RecordedAudio | null>(null);
+  const [name, setName] = useState(editTarget?.label ?? '');
+  const [phrase, setPhrase] = useState(editTarget && editTarget.phrase !== editTarget.label ? editTarget.phrase : '');
+  const [picker, setPicker] = useState<PickerSelection>(() =>
+    editTarget ? pickerSelectionFromSymbol(editTarget) : DEFAULT_PICKER);
+  const [voiceOption, setVoiceOption] = useState<VoiceOption>(editTarget?.audioBlob ? 'recording' : 'tts');
+  const [audio, setAudio] = useState<RecordedAudio | null>(() => editTarget?.audioBlob
+    ? { audioBlob: editTarget.audioBlob, audioMime: editTarget.audioMime || 'audio/webm' } : null);
   const [boards, setBoards] = useState<Board[]>([]);
-  const [targetBoard, setTargetBoard] = useState<string>(currentBoardId || 'home');
+  const [targetBoard, setTargetBoard] = useState(editTarget?.boardId || defaultBoardId || currentBoardId || 'home');
   const [saving, setSaving] = useState(false);
   const [verified, setVerified] = useState<RecordedAudio | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -71,41 +80,11 @@ export function CustomButtonModal({ open, onClose, editTarget, defaultBoardId }:
     }
   }, [saveFailed, saving]);
   const pressStart = useRef<EventTarget | null>(null);
-  const dialog = useModalA11y(open, () => { if (!saving) onClose(); });
+  const dialog = useModalA11y(true, () => { if (!saving) onClose(); });
 
   useEffect(() => {
-    if (!open) return;
-    pressStart.current = null;
-    setSaveFailed(false);
-    setVerified(null);
-    if (editTarget) {
-      setName(editTarget.label);
-      setPhrase(editTarget.phrase !== editTarget.label ? editTarget.phrase : '');
-      setPicker(pickerSelectionFromSymbol(editTarget));
-      setTargetBoard(editTarget.boardId);
-      // Hydrate the recording state from the existing symbol so the modal
-      // shows Play/Re-record/Delete instead of a fresh "Record" button.
-      if (editTarget.audioBlob) {
-        setVoiceOption('recording');
-        setAudio({ audioBlob: editTarget.audioBlob, audioMime: editTarget.audioMime || 'audio/webm' });
-      } else {
-        setVoiceOption('tts');
-        setAudio(null);
-      }
-    } else {
-      setName('');
-      setPhrase('');
-      setPicker(DEFAULT_PICKER);
-      setTargetBoard(defaultBoardId || currentBoardId || 'home');
-      setVoiceOption('tts');
-      setAudio(null);
-    }
-  }, [open, currentBoardId, defaultBoardId, editTarget]);
-
-  useEffect(() => {
-    if (!open) return;
     getAllBoards().then(setBoards);
-  }, [open, getAllBoards]);
+  }, [getAllBoards]);
 
   const previewEmoji = picker.mode === 'emoji' ? picker.emoji : (picker.imageUrl ? (picker.emoji || '') : (picker.mode === 'symbols' ? picker.emoji : ''));
   const previewImageUrl = picker.imageUrl;
@@ -208,8 +187,6 @@ export function CustomButtonModal({ open, onClose, editTarget, defaultBoardId }:
   const handleEnter = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter') handleSave();
   }, [handleSave]);
-
-  if (!open) return null;
 
   return (
     <div className="modal-overlay"

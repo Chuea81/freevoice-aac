@@ -101,6 +101,7 @@ The decisions below were requested together. A dash in a sprint table means the 
 | 10 | Keep Retry when an English device voice disappears. Offer “Choose another device voice” in Settings and require an explicit selection. | C16 | Mike approved explicit device voice replacement. I-001 added temporary default speech while the saved voice is unavailable. |
 | 11 | Use Ocean when there is no saved appearance, including older profiles. Keep saved Classic or Ocean choices. Tell existing users how to return to Classic once. Keep the picture trial, alternate Health pictures and fixed words optional. | I-004, D2 | Mike approved the new default and both notice translations on 19 December 2026. The default supersedes the original Classic rollout. |
 | 12 | Explain that the website uses device voices in English and Spanish. Investigate website AI speech separately. | I-004, C10 | Mike approved both lines on 19 December 2026. The guide and speech engine are unchanged. |
+| 13 | List device voices for the speech language, with a preview for each, explicit selection, Automatic and recovery of missing voices. Test single-threaded AI speech separately. | I-006 | Mike approved the list and private experiment. English and Spanish labels are proposed for review. The guide and any public AI change require separate approval. |
 
 ### First safety sprint
 
@@ -392,6 +393,16 @@ The two editor checks now wait for the name and phrase fields as in the deployed
 **OD1 · 1.5 agent-hours · Board.** The [first review](docs/aac-review/1-10_ocean-default.md) found that closing the app while another tab held a database write could bring the notice back. Wait for the dismissal to save before it disappears. If storage rejects the write, allow dismissal for this session. Verify both phone orientations with another tab holding a transaction, immediate close and offline reopen. The [recheck](docs/aac-review/1-10_ocean-default-recheck.md) records the outcome.
 
 **Public information.** The [homepage board](landing/board.png) and [social image](landing/share.png) show the real Ocean board. The [independent website review](docs/aac-review/1-10_website-voices-images.md) covers those images and the English and Spanish device voice explanation. Correcting the guide needs separate approval. Website AI voice support remains research only.
+
+## I-005 and I-006 · Opening tiles and choosing a device voice
+
+**Editor and startup.** The [independent review](docs/aac-review/1-10_editor-startup.md) covers the selected tile on its first frame, focus and unsaved edits when board choices arrive. The deployed Apple Juice wait remains. A rejected setup write leaves the board usable in the current session. Delayed settings show a neutral loading message after half a second until the saved look is known.
+
+**Device voices.** [Review the voice list](docs/aac-review/1-10_device-voice-list.md) with empty, single and long lists. Check that a sample leaves the saved selection alone. Keep the previous automatic recommendation, refresh the device list while Settings is open and preserve a missing choice until an explicit replacement. Confirm actual voice identity and offline behavior separately on Galaxy Chrome, Samsung Internet and iPad. Include TalkBack, VoiceOver and fluent Spanish review.
+
+**DV1 · 2 agent-hours · Voice selection.** The [first independent review](docs/aac-review/1-10_device-voice-list.md) scored Ease, Feel and Requirements at 8. A failed sample in a long list gave no visible recovery near the selected row. Keep Retry beside the failed preview and return focus to that sample after keyboard retry. Test the last of 40 voices across both languages and all five layouts. Keep the saved voice unchanged when a preview fails or disappears. [Recheck evidence](docs/aac-review/1-10_device-voice-list-recheck.md).
+
+**Private AI voice study.** In a local single-threaded desktop test, the first three-word request needed 5.44 seconds to start after model readiness. Both CPU-limited simulations timed out before first audio. Keep AI downloads off on the website. A private trial with real isolation headers needs Mike’s decision. Estimate 6–9 agent-hours for feasibility or 22–34 total if that succeeds and a release candidate is requested. The public guide needs a separate approved rewrite.
 
 ## Sprint 17 · Refresh the public homepage · 24 agent-hours
 

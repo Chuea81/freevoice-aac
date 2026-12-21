@@ -1,5 +1,17 @@
 # FreeVoice 1–10 scorecard
 
+## I-005 and I-006 · Tile editing, startup and device voices
+
+| Module and reviewed revision | Design | Ease | Look | Feel | Requirements | Lowest | Mean |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Tile editor](../docs/aac-review/1-10_editor-startup.md) · `4c03010` | 9 | 9 | 9 | 9p | 9 | 9 | 9.0 |
+| [Delayed settings and failed setup](../docs/aac-review/1-10_editor-startup.md) · `4c03010` | 9 | 9 | 9 | 9p | 9 | 9 | 9.0 |
+| [Device voice selection and preview](../docs/aac-review/1-10_device-voice-list-recheck.md) · `aee027b` | 9 | 9 | 9 | 9p | 9 | 9 | 9.0 |
+
+The editor opened with the selected name, spoken phrase and picture across 70 emulated openings. Delayed settings used a neutral loading message before the saved appearance. A failed setup write left Help usable. The [initial device voice review](../docs/aac-review/1-10_device-voice-list.md) found that a failed preview could leave Retry several screens away. [DV1](../AAC_SPRINT_PLAN.md#i-005-and-i-006--opening-tiles-and-choosing-a-device-voice) keeps feedback and keyboard focus beside the sample.
+
+Feel remains provisional. Device voice copy awaits Mike’s approval. Verify actual voice identity on Galaxy Chrome and Samsung Internet, iPad playback, offline speech, VoiceOver, TalkBack, fluent Spanish and participant feedback. The single-threaded AI voice experiment stayed out of the app.
+
 ## I-004 · Ocean default, website voices and board images
 
 | Module and reviewed revision | Design | Ease | Look | Feel | Requirements | Lowest | Mean |

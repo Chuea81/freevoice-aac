@@ -408,7 +408,7 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
             <span class="tip-icon">💡</span>
             <div class="tip-content">
               <div class="tip-label">First Load</div>
-              <p>The first time you open FreeVoice it needs an internet connection to load. After that it works completely offline.</p>
+              <p>Open FreeVoice while connected to the internet and let the board finish loading. You can add FreeVoice to your Home Screen for quicker access.</p>
             </div>
           </div>
         </div>
@@ -441,13 +441,13 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
   <div class="guide-section reveal" id="install">
     <div class="section-number">Section 2</div>
     <h2>Installing on <em>iPad</em></h2>
-    <p class="section-intro">Adding FreeVoice to your home screen makes it behave exactly like a native app — full screen, works offline, opens instantly from an icon.</p>
+    <p class="section-intro">Open FreeVoice while connected to the internet and let the board finish loading.</p>
 
     <div class="tip-box green">
       <span class="tip-icon">✅</span>
       <div class="tip-content">
         <div class="tip-label">Why Install?</div>
-        <p>Once installed to the home screen, FreeVoice opens full-screen with no browser address bar, works with no internet connection, and looks and feels like a dedicated device.</p>
+        <p>You can add FreeVoice to your Home Screen for quicker access.</p>
       </div>
     </div>
 
@@ -480,7 +480,7 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
         <div class="step-num">4</div>
         <div class="step-content">
           <h3>Open from your home screen</h3>
-          <p>The FreeVoice icon now appears on your iPad home screen. Tap it to open the app in full-screen mode. It works just like a real app — even offline.</p>
+          <p>Before you rely on it offline, turn on airplane mode, close FreeVoice and open it again. Try the pictures you use most and speak a new sentence. Some voices, pictures and downloads may need a connection. If speech does not work, reconnect, try another device voice and repeat the check.</p>
           <div class="tip-box sky">
             <span class="tip-icon">🤖</span>
             <div class="tip-content">
@@ -564,27 +564,26 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
       <div class="feature-row" onclick="toggleFeature(this)">
         <div class="feature-row-header">
           <div class="fr-icon" style="background:rgba(245,158,11,0.12)">🔊</div>
-          <div class="fr-text"><h3>AI Voice (Kokoro)</h3><p>Natural, human-sounding speech — no robot voice</p></div>
+          <div class="fr-text"><h3>Speaking with device voices</h3><p>FreeVoice uses the voices your browser offers.</p></div>
           <span class="fr-arrow">▼</span>
         </div>
         <div class="feature-row-body">
-          <p>FreeVoice includes an AI voice model called <strong>Kokoro</strong> that runs entirely on your device. It sounds like a real human — warm, clear, and natural. This is the same quality you'd pay hundreds of dollars a year for elsewhere.</p>
-          <p><strong>First use:</strong> A prompt will appear asking if you want to download the AI voices (~80MB, one time only). Tap "Download Free Voices." After it downloads it works offline forever.</p>
-          <p><strong>If you skip it:</strong> FreeVoice uses your device's built-in voice instead, which works fine and is also completely free.</p>
-          <p><strong>On iPad (iOS 17+):</strong> If you've set up Apple Personal Voice in your device settings (Accessibility → Personal Voice), FreeVoice will detect it automatically and offer it as a voice option. This lets the app speak in a voice recorded from a family member.</p>
+          <p>AI voices aren’t available on the website yet. You can keep using your board without downloading an AI voice.</p>
+          <p>Open <strong>Settings → Voice</strong> and scroll to <strong>Device Voices</strong>. Tap <strong>Preview</strong> to hear a sample. Your saved voice stays the same.</p>
+          <p>Tap the voice’s name to choose it. <strong>In use</strong> shows which voice FreeVoice requests. Choose <strong>Automatic</strong> to let FreeVoice pick one.</p>
+          <p>Use <strong>Test Voice</strong> and try a few words on your board. Your browser may use a different voice. Listen with the person who uses the board and let them choose the voice they prefer.</p>
         </div>
       </div>
 
       <div class="feature-row" onclick="toggleFeature(this)">
         <div class="feature-row-header">
           <div class="fr-icon" style="background:rgba(39,174,96,0.12)">📡</div>
-          <div class="fr-text"><h3>Works Offline</h3><p>No internet needed after first load</p></div>
+          <div class="fr-text"><h3>Opening FreeVoice and using it offline</h3><p>Open FreeVoice while connected to the internet and let the board finish loading.</p></div>
           <span class="fr-arrow">▼</span>
         </div>
         <div class="feature-row-body">
-          <p>After the first load, FreeVoice works with <strong>zero internet connection</strong>. On airplanes. In hospitals. In areas with no signal. Anywhere.</p>
-          <p>All symbols, boards, custom words, and voice settings are stored on the device. Nothing is sent to any server.</p>
-          <p><strong>Note:</strong> If you use the AI voice (Kokoro), it needs to download once (~80MB) before it works offline. After that download, even the AI voice works offline.</p>
+          <p>Before you rely on it offline, turn on airplane mode, close FreeVoice and open it again. Try the pictures you use most and speak a new sentence. Some voices, pictures and downloads may need a connection. If speech does not work, reconnect, try another device voice and repeat the check.</p>
+          <p>Your boards are saved on this device. Keep a private backup in case the browser’s storage is cleared.</p>
         </div>
       </div>
 
@@ -596,7 +595,7 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
         </div>
         <div class="feature-row-body">
           <p>Any symbol can be assigned a real recorded voice — mom's voice saying "I love you", a sibling saying a nickname, a teacher saying a common phrase. This is one of the most meaningful features in AAC.</p>
-          <p><strong>How to record:</strong> Enter Parent Mode → long-press any symbol → tap Edit → tap the microphone icon → record → save. The recording plays instead of the AI voice for that specific symbol.</p>
+          <p>A recording belongs to one button. Choose <strong>Use Custom Recording</strong> in its editor, record a clip and play it back before saving. To return to a device voice for that button, choose <strong>Use TTS Voice</strong> and save.</p>
           <p>Recordings are stored privately on your device and are never sent anywhere.</p>
         </div>
       </div>
@@ -760,31 +759,27 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
   <div class="guide-section reveal" id="voices">
     <div class="section-number">Section 6</div>
     <h2>Setting Up <em>Voices</em></h2>
-    <p class="section-intro">FreeVoice has three voice options, from instant device voices to natural AI voices — all completely free.</p>
+    <p class="section-intro">FreeVoice uses the voices your browser offers. AI voices aren’t available on the website yet. You can keep using your board without downloading an AI voice.</p>
 
     <div class="steps">
       <div class="step-card reveal" style="--step-color:#27AE60;--step-bg:rgba(39,174,96,0.1);--step-border:rgba(39,174,96,0.25)">
         <div class="step-num">1</div>
         <div class="step-content">
-          <h3>Device Voice (works immediately)</h3>
-          <p>FreeVoice uses your device's built-in text-to-speech voice by default. On iPad this is quite good — especially the Siri voices. No setup needed, works instantly.</p>
-          <p><strong>To improve device voice quality on iPad:</strong> iOS Settings → Accessibility → Spoken Content → Voices → English → download Siri Voice 1 or 2 for the best quality.</p>
+          <h3>Open <strong>Settings → Voice</strong> and scroll to <strong>Device Voices</strong>.</h3>
+          <p>Tap <strong>Preview</strong> to hear a sample. Your saved voice stays the same.</p>
         </div>
       </div>
 
       <div class="step-card reveal reveal-delay-1" style="--step-color:#F59E0B;--step-bg:rgba(245,158,11,0.1);--step-border:rgba(245,158,11,0.25)">
         <div class="step-num">2</div>
         <div class="step-content">
-          <h3>AI Voice — Kokoro (recommended)</h3>
-          <p>When you first open FreeVoice, a prompt appears asking to download AI voices. Tap <strong>"Download Free Voices"</strong> and wait for the ~80MB download. This is a one-time download that works offline forever after.</p>
-          <p>Nine voice options are available: Heart (warmest, recommended for children), Bella, Sky, Sarah, Nicole, Adam, Michael, Emma, George.</p>
-          <p><strong>To switch voices:</strong> Settings → Voice. You'll see three sections — AI Voices (Kokoro), Apple Personal Voice (if available), and Device Voices. Tap any voice to select it. The selected voice shows a green highlight. Your choice is saved automatically.</p>
-          <p><strong>Note:</strong> The very first time you tap a new word, you may briefly hear your device's built-in voice while the AI voice generates. After that first tap, the AI voice is cached and plays instantly on every future tap of that word.</p>
+          <h3>Tap the voice’s name to choose it.</h3>
+          <p><strong>In use</strong> shows which voice FreeVoice requests. Choose <strong>Automatic</strong> to let FreeVoice pick one.</p>
+          <p>Use <strong>Test Voice</strong> and try a few words on your board. Your browser may use a different voice. Listen with the person who uses the board and let them choose the voice they prefer.</p>
           <div class="tip-box green">
             <span class="tip-icon">⭐</span>
             <div class="tip-content">
-              <div class="tip-label">Recommended</div>
-              <p><strong>"Heart"</strong> is the default AI voice — warm, gentle, and natural. It's specifically the best choice for a child's primary AAC voice.</p>
+              <p>If you see only one voice, that may be all the browser offers for this language. If a saved voice disappears, FreeVoice can use another device voice and keep your choice for when it returns.</p>
             </div>
           </div>
         </div>
@@ -793,10 +788,8 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
       <div class="step-card reveal reveal-delay-2" style="--step-color:#4FC3F7;--step-bg:rgba(79,195,247,0.1);--step-border:rgba(79,195,247,0.25)">
         <div class="step-num">3</div>
         <div class="step-content">
-          <h3>Apple Personal Voice (iOS 17+ only)</h3>
-          <p>Apple lets you record 150 phrases and create a voice that sounds like you — completely on-device, completely private. If you've set this up, FreeVoice detects it automatically and shows it in the voice selector.</p>
-          <p><strong>To set up Personal Voice:</strong> iOS Settings → Accessibility → Personal Voice → Create a Personal Voice. Takes about 15 minutes to record phrases. Processing takes a few hours.</p>
-          <p>This is incredibly meaningful — a family member's voice can speak for the child.</p>
+          <h3>Personal voices on iPad</h3>
+          <p>If your iPad offers a personal voice to your browser, look for it under <strong>Device Voices</strong>. Try a sample first. A voice available in the iPad’s settings may be unavailable to a website.</p>
         </div>
       </div>
 
@@ -917,18 +910,18 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
       </div>
 
       <div class="faq-item" onclick="toggleFaq(this)">
-        <div class="faq-q">What happens if I get a new iPad? <span class="faq-arrow">▼</span></div>
-        <div class="faq-a">Export a backup from Settings → Backup &amp; Restore → Export Backup before switching devices. Save the file to iCloud Drive. On the new iPad, open freevoiceaac.app, go to Settings → Import Backup, and select your file. Everything — custom boards, photos, settings — will be restored. The AI voice download (~80MB) will need to be done again on the new device.</div>
+        <div class="faq-q">Will my voice move with my backup? <span class="faq-arrow">▼</span></div>
+        <div class="faq-a">A backup can carry your saved choice. It cannot install a voice on another device. After importing, check <strong>Settings → Voice</strong> and test a sentence.</div>
       </div>
 
       <div class="faq-item" onclick="toggleFaq(this)">
-        <div class="faq-q">The AI voice won't download or isn't working. What do I do? <span class="faq-arrow">▼</span></div>
-        <div class="faq-a">The AI voice (Kokoro) requires an internet connection for its one-time ~80MB download. Common fixes:<br><br>• <strong>Check your connection</strong> — the download needs a stable WiFi connection. Mobile data may be too slow or restricted.<br>• <strong>Try again later</strong> — the download prompt appears when you first open the app. If you dismissed it, go to Settings → Voice → Download AI Voices.<br>• <strong>Storage space</strong> — make sure your device has at least 200MB free.<br>• <strong>Use the device voice instead</strong> — your device's built-in voice works immediately with no download and sounds great, especially on iPad with Siri voices enabled (iOS Settings → Accessibility → Spoken Content → Voices → English → download Siri Voice 1).<br><br>If the AI voice downloads but sounds distorted, try Settings → Voice → switch to a different voice, then switch back.</div>
+        <div class="faq-q">Why can’t I download an AI voice? <span class="faq-arrow">▼</span></div>
+        <div class="faq-a">The website uses device voices. You don’t need to fix your browser or download a model. Try <strong>Preview</strong> next to a voice offered on this device, choose it and check that you can hear it on your board.</div>
       </div>
 
       <div class="faq-item" onclick="toggleFaq(this)">
         <div class="faq-q">Does FreeVoice work without internet? <span class="faq-arrow">▼</span></div>
-        <div class="faq-a">Yes — completely. After the first load, FreeVoice works with zero internet. On airplanes, in hospitals, in remote areas. All symbols and boards are stored locally. The AI voice model works offline after its one-time download. Nothing requires a server connection during daily use.</div>
+        <div class="faq-a">Before you rely on it offline, turn on airplane mode, close FreeVoice and open it again. Try the pictures you use most and speak a new sentence. Some voices, pictures and downloads may need a connection. If speech does not work, reconnect, try another device voice and repeat the check.<br><br>Your boards are saved on this device. Keep a private backup in case the browser’s storage is cleared.</div>
       </div>
 
       <div class="faq-item" onclick="toggleFaq(this)">
