@@ -1,6 +1,14 @@
 // TTS Web Worker — Kokoro inference runs here, never on main thread.
 
 import { KokoroTTS } from 'kokoro-js';
+import { ENGLISH_VOICE_IDS } from '../utils/kokoroVoices';
+import { env } from 'onnxruntime-web/wasm';
+import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+
+// Use the matching, locally built runtime instead of the Transformers CDN.
+// The service worker caches this asset only when a voice is requested.
+env.wasm.wasmPaths = { wasm: new URL(wasmUrl, self.location.href).href };
+type Voice = keyof KokoroTTS['voices'];
 
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 
@@ -134,7 +142,7 @@ async function restoreCacheFromIDB(): Promise<boolean> {
 }
 
 /** Check if model is available (Cache Storage or IndexedDB) */
-async function isModelCached(): Promise<boolean> {
+async function isModelCached(android: boolean): Promise<boolean> {
   try {
     // First check Cache Storage
     const cacheNames = await caches.keys();
@@ -142,8 +150,9 @@ async function isModelCached(): Promise<boolean> {
     if (tfCache) {
       const cache = await caches.open(tfCache);
       const keys = await cache.keys();
-      if (keys.some(req => req.url.includes('Kokoro'))) return true;
+      if (keys.some(req => req.url.includes(MODEL_ID) && req.url.endsWith('/model_quantized.onnx'))) return true;
     }
+    if (!android) return false;
     // Then check IndexedDB backup
     const db = await openModelIDB();
     const marker = await idbGet(db, '__kokoro_cached');
@@ -168,7 +177,41 @@ async function requestPersistentStorage(): Promise<void> {
   }
 }
 
-async function loadModel(dtypeHint = 'q8') {
+// kokoro-js normally fetches a 510 KiB style file on the first use of
+// each voice. Fill its own cache on explicit install so changing voices
+// doesn't require a connection. Resume interrupted downloads file by file.
+async function installVoices() {
+  // A first visit may start this worker before the app's service worker
+  // controls the page. Cover that race for the next offline start.
+  if (import.meta.env.PROD) {
+    const engine = await caches.open('voice-engine');
+    for (const asset of [self.location.href, new URL(wasmUrl, self.location.href).href]) {
+      if (!await engine.match(asset)) await engine.add(asset);
+    }
+  }
+  const cache = await caches.open('kokoro-voices');
+  const queue = [...ENGLISH_VOICE_IDS];
+  let complete = 0;
+  async function nextVoice() {
+    for (let id = queue.shift(); id; id = queue.shift()) {
+      const url = `https://huggingface.co/${MODEL_ID}/resolve/main/voices/${id}.bin`;
+      const cached = await cache.match(url);
+      if (!cached || (await cached.arrayBuffer()).byteLength !== 522240) {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Voice download failed');
+        const data = await response.arrayBuffer();
+        if (data.byteLength !== 522240) throw new Error('Incomplete voice');
+        await cache.put(url, new Response(data));
+      }
+      post({ type: 'LOAD_PROGRESS', progress: 85 + Math.floor(13 * ++complete / ENGLISH_VOICE_IDS.length) });
+    }
+  }
+  await Promise.all([nextVoice(), nextVoice(), nextVoice()]);
+}
+
+async function loadModel({ voice, speed, cachedOnly, android }: {
+  voice: Voice; speed: number; cachedOnly: boolean; android: boolean;
+}) {
   if (tts) return;
   if (loadingPromise) return loadingPromise;
 
@@ -176,27 +219,21 @@ async function loadModel(dtypeHint = 'q8') {
     try {
       await requestPersistentStorage();
 
-      // WebGPU is intentionally disabled. The onnxruntime jsep (WebGPU) backend
-      // produces muffled, low-passed Kokoro audio on some GPUs — confirmed on
-      // desktop Chrome + AMD RDNA-4, where the output rolled off at ~1.1kHz
-      // ("Kenny" effect). The WASM (q8) path is correct and is what mobile
-      // already uses successfully, so force WASM everywhere.
       const device = 'wasm';
-      // Restore model from IndexedDB → Cache Storage if Android evicted it
-      const restoredFromIDB = await restoreCacheFromIDB();
-      const cached = restoredFromIDB || await isModelCached();
+      const restoredFromIDB = android && await restoreCacheFromIDB();
+      const cached = restoredFromIDB || await isModelCached(android);
+      if (cachedOnly && !cached) throw new Error('Saved model no longer cached');
       if (cached) {
         post({ type: 'LOAD_PROGRESS', progress: 95, status: restoredFromIDB ? 'restored' : 'cached', device });
       }
 
+      let reported = 0;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const progressCb = (progress: any) => {
-        let pct = 0;
-        if (typeof progress.progress === 'number') {
-          pct = progress.progress > 1 ? progress.progress : progress.progress * 100;
-        }
-        if (progress.status === 'initiate' && pct === 0) pct = 1;
-        if (cached && pct < 95) pct = 95;
+        if (!progress.file?.endsWith('.onnx') || typeof progress.progress !== 'number') return;
+        const pct = Math.min(85, Math.round(progress.progress * 0.85));
+        if (pct <= reported) return;
+        reported = pct;
         post({
           type: 'LOAD_PROGRESS',
           progress: Math.round(pct),
@@ -206,16 +243,19 @@ async function loadModel(dtypeHint = 'q8') {
       };
 
       tts = await KokoroTTS.from_pretrained(MODEL_ID, {
-        dtype: (dtypeHint as 'q8') as 'fp32' | 'fp16' | 'q8' | 'q4' | 'q4f16',
-        device: 'wasm',
+        dtype: 'q8',
+        device,
         progress_callback: progressCb,
       });
 
-      post({ type: 'LOAD_COMPLETE', device: 'wasm' });
-
-      // Backup model to IndexedDB so Android can't evict it
-      backupCacheToIDB().catch(() => {});
+      if (!android && !cachedOnly) await installVoices();
+      // Exercise a real voice file before reporting Ready. Keep the first
+      // Help tap out of the synthesis queue, even after an offline restart.
+      await renderSpeech(voice, speed, 'I need help');
+      post({ type: 'LOAD_COMPLETE', device });
+      if (android) backupCacheToIDB().catch(() => {});
     } catch (err) {
+      tts = null;
       post({ type: 'LOAD_ERROR', error: String(err) });
       loadingPromise = null;
     }
@@ -233,72 +273,39 @@ function cacheKey(voice: string, speed: number, text: string): string {
   return `${voice}:${speed.toFixed(2)}:${text}`;
 }
 
-const PRECACHE_LIST = [
-  // Core words (immediate recognition)
-  'I', 'want', 'go', 'more', 'stop', 'help', 'no', 'yes', 'done',
-  'like', 'not', 'please', 'here', 'good', 'again', 'look', 'big',
-
-  // Common phrases
-  'I need help', 'Wait please', "I'm done", 'More please',
-  'I need a break', 'I love you', 'Thank you', 'Good job!',
-  'Stop', 'Look at me', 'I do not understand',
-  'I am frustrated', 'Say that again',
-
-  // Body parts (medical/safety critical)
-  'arm', 'leg', 'hand', 'head', 'eye', 'mouth', 'pain', 'hurt',
-
-  // Emotions
-  'happy', 'sad', 'angry', 'tired', 'scared', 'sick',
-
-  // Actions
-  'run', 'walk', 'sit', 'stand', 'jump', 'eat', 'drink', 'sleep', 'play',
-
-  // Communication
-  'hello', 'goodbye', 'okay', 'wait', 'come', 'go away',
-
-  // Numbers
-  'one', 'two', 'three', 'four', 'five',
-];
-
-// Kokoro's native output rate. We post raw Float32 PCM (not a WAV) so the main
-// thread can build the AudioBuffer at this rate and skip decodeAudioData, which
-// was resampling 24->48kHz and muffling desktop audio.
+// Cache only in this worker. A bounded cache avoids retaining an entire
+// day's sentences or exhausting memory on a tablet.
+const MAX_CACHE_BYTES = 12 * 1024 * 1024;
+let cacheBytes = 0;
 const SAMPLE_RATE = 24000;
-type RawAudioLike = { audio: Float32Array };
-/** Standalone, transferable ArrayBuffer copy of the raw PCM. */
-function toPcmBuffer(a: RawAudioLike): ArrayBuffer {
-  return new Float32Array(a.audio).buffer;
-}
 
-let precachePaused = false;
-// Tracks the latest SPEAK batch the main thread has sent. SPEAK_AND_CACHE
-// messages tagged with an older batch are skipped — rapid user taps would
-// otherwise wait behind a backlog of per-word cache jobs from prior taps.
-let latestSpeakBatch = 0;
-
-async function preCacheCommonWords(voice: string, speed: number): Promise<void> {
-  precachePaused = false;
-  for (const word of PRECACHE_LIST) {
-    // Pause precaching if a SPEAK request came in — don't block the user
-    if (precachePaused) break;
-    const key = cacheKey(voice, speed, word);
-    if (audioCache.has(key)) continue;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const audio = await tts!.generate(word, { voice: voice as any, speed });
-      audioCache.set(key, toPcmBuffer(audio as unknown as RawAudioLike));
-    } catch {
-      // Non-fatal
+async function renderSpeech(voice: Voice, speed: number, text: string): Promise<ArrayBuffer> {
+  const key = cacheKey(voice, speed, text);
+  const cached = audioCache.get(key);
+  if (cached) return cached;
+  if (!tts) throw new Error('Model not loaded');
+  const { audio } = await tts.generate(text, { voice, speed });
+  // Drop only leading near-silence. Preserve 50 ms before the first
+  // sample over the same quiet threshold the playback deadline uses.
+  const first = audio.findIndex(value => Math.abs(value) > 0.0001);
+  if (first < 0 || !audio.every(Number.isFinite)) throw new Error('Invalid voice audio');
+  const pcm = new Float32Array(audio.subarray(Math.max(0, first - SAMPLE_RATE / 20))).buffer;
+  if (pcm.byteLength <= MAX_CACHE_BYTES && !audioCache.has(key)) {
+    for (const [oldKey, data] of audioCache) {
+      if (cacheBytes + pcm.byteLength <= MAX_CACHE_BYTES) break;
+      audioCache.delete(oldKey);
+      cacheBytes -= data.byteLength;
     }
-    // Yield to let SPEAK messages be processed
-    await new Promise(r => setTimeout(r, 10));
+    audioCache.set(key, pcm);
+    cacheBytes += pcm.byteLength;
   }
-  post({ type: 'PRECACHE_COMPLETE' });
+  return pcm;
 }
 
 /** Delete Kokoro model from Cache Storage and IndexedDB */
 async function deleteModel(): Promise<void> {
   try {
+    await caches.delete('kokoro-voices');
     // Clear Cache Storage
     const cacheNames = await caches.keys();
     const tfCacheName = cacheNames.find(n => n.includes('transformers'));
@@ -329,6 +336,7 @@ async function deleteModel(): Promise<void> {
     db.close();
     // Clear audio cache
     audioCache.clear();
+    cacheBytes = 0;
     // Unload model
     tts = null;
   } catch (err) {
@@ -342,88 +350,28 @@ ctx.onmessage = async (e: MessageEvent) => {
 
   switch (msg.type) {
     case 'LOAD': {
-      await loadModel(msg.dtype);
-      if (tts) {
-        const voice = msg.voice ?? 'af_heart';
-        const speed = msg.speed ?? 0.9;
-
-        // Pre-warm the TTS pipeline with a silent string to avoid initialization latency
-        // on the first real speech request. This primes the inference engine.
-        try {
-          // Silent pre-warm: generate a very short string to initialize everything
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const warmupAudio = await tts.generate('', { voice: voice as any, speed });
-          warmupAudio.toWav(); // Ensure full pipeline is initialized
-        } catch {
-          // Non-fatal if pre-warm fails
-        }
-
-        // Then start background precaching of common words
-        preCacheCommonWords(voice, speed).catch(() => {});
-      }
+      await loadModel(msg);
       break;
     }
-
     case 'SPEAK': {
-      if (!tts) {
-        post({ type: 'SPEAK_ERROR', id: msg.id, error: 'Model not loaded' });
-        return;
-      }
-      // Pause any background precaching so this request gets priority
-      precachePaused = true;
-      if (typeof msg.batch === 'number' && msg.batch > latestSpeakBatch) {
-        latestSpeakBatch = msg.batch;
-      }
-      const ck = cacheKey(msg.voice, msg.speed, msg.text);
       try {
-        let pcm: ArrayBuffer;
-        if (audioCache.has(ck)) {
-          pcm = audioCache.get(ck)!.slice(0);
-        } else {
-          const audio = await tts.generate(msg.text, {
-            voice: msg.voice,
-            speed: msg.speed,
-          });
-          pcm = toPcmBuffer(audio as unknown as RawAudioLike);
-          audioCache.set(ck, pcm.slice(0));
-        }
+        const pcm = (await renderSpeech(msg.voice, msg.speed, msg.text)).slice(0);
         post({ type: 'AUDIO_READY', id: msg.id, pcm, sampleRate: SAMPLE_RATE }, [pcm]);
       } catch (err) {
         post({ type: 'SPEAK_ERROR', id: msg.id, error: String(err) });
       }
       break;
     }
-
-    case 'SPEAK_AND_CACHE': {
-      if (!tts) return;
-      // Skip stale cache work from earlier taps so rapid user input doesn't
-      // queue behind a backlog of per-word synthesis jobs.
-      if (typeof msg.batch === 'number' && msg.batch < latestSpeakBatch) return;
-      const ck = cacheKey(msg.voice, msg.speed, msg.text);
-      if (audioCache.has(ck)) return;
-      try {
-        const audio = await tts.generate(msg.text, { voice: msg.voice, speed: msg.speed });
-        audioCache.set(ck, toPcmBuffer(audio as unknown as RawAudioLike));
-      } catch {
-        // Non-fatal
-      }
-      break;
-    }
-
     case 'CLEAR_CACHE': {
       audioCache.clear();
+      cacheBytes = 0;
       break;
     }
-
     case 'RECACHE': {
-      // Re-run the common-words precache for a new (voice, speed) pair so the
-      // first tap at the new rate doesn't pay the full ML inference cost.
-      // No-op if the model isn't loaded yet — LOAD handles its own precache.
-      if (!tts) break;
-      preCacheCommonWords(msg.voice, msg.speed).catch(() => {});
+      // Never enqueue dozens of background jobs ahead of a user's next tap.
+      if (tts) await renderSpeech(msg.voice, msg.speed, 'I need help').catch(() => {});
       break;
     }
-
     case 'LIST_VOICES': {
       if (!tts) return;
       const voices = tts.list_voices();

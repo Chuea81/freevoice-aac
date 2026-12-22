@@ -162,10 +162,12 @@ export function decodeRows(input: unknown, legacy: boolean, sharedBoard = false)
   return { rows: { boards, symbols, settings, symbolOverrides }, warning };
 }
 
+export const profileVersion = '3.0';
+
 export function decodeProfile(value: unknown) {
   if (!isObject(value)) invalid('missing profile.');
   const legacy = value.version === undefined || value.version === '1.0';
-  if (!legacy && value.version !== '2.0') invalid('unsupported backup version.');
+  if (!legacy && value.version !== '2.0' && value.version !== profileVersion) invalid('unsupported backup version.');
   if (!legacy && value.type !== 'freevoice-profile') invalid('unexpected file type.');
   if (!legacy && !isObject(value.profile)) invalid('missing profile.');
   return decodeRows(value.profile ?? value, legacy);

@@ -258,6 +258,20 @@ body {
 .cw-g { background: rgba(134,239,172,0.10); color: #86EFAC; border: 1px solid rgba(134,239,172,0.2); }
 .cw-b { background: rgba(147,197,253,0.10); color: #93C5FD; border: 1px solid rgba(147,197,253,0.2); }
 
+/* Device voice instructions and transfer FAQ */
+.tip-content { min-width: 0; overflow-wrap: anywhere; }
+#ai-voices { scroll-margin-top: 84px; }
+.device-guide { border-inline-start: 4px solid var(--sky); padding: 4px 16px; overflow-wrap: anywhere; }
+.device-guide h3 { font-size: 18px; color: var(--text); }
+.device-guide p, #new-ipad p { font-size: 15px; color: var(--muted); line-height: 1.65; margin-top: 12px; }
+.device-guide strong { color: var(--text); }
+.device-guide a { color: var(--sky); text-decoration: underline; text-underline-offset: 3px; }
+.device-guide a:focus-visible, details.faq-item summary:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+details.faq-item summary { list-style: none; min-height: 44px; }
+details.faq-item summary::-webkit-details-marker { display: none; }
+details.faq-item[open] .faq-a { max-height: none; margin-top: 12px; }
+details.faq-item[open] .faq-arrow { transform: rotate(180deg); }
+
 /* ── FAQ ── */
 .faq-item {
   border-bottom: 1px solid var(--border); padding: 20px 0;
@@ -568,7 +582,7 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
           <span class="fr-arrow">▼</span>
         </div>
         <div class="feature-row-body">
-          <p>AI voices aren’t available on the website yet. You can keep using your board without downloading an AI voice.</p>
+          <p>In English, you can also download <a href="#ai-voices">optional AI voices</a>. Device voices work without this download.</p>
           <p>Open <strong>Settings → Voice</strong> and scroll to <strong>Device Voices</strong>. Tap <strong>Preview</strong> to hear a sample. Your saved voice stays the same.</p>
           <p>Tap the voice’s name to choose it. <strong>In use</strong> shows which voice FreeVoice requests. Choose <strong>Automatic</strong> to let FreeVoice pick one.</p>
           <p>Use <strong>Test Voice</strong> and try a few words on your board. Your browser may use a different voice. Listen with the person who uses the board and let them choose the voice they prefer.</p>
@@ -759,7 +773,7 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
   <div class="guide-section reveal" id="voices">
     <div class="section-number">Section 6</div>
     <h2>Setting Up <em>Voices</em></h2>
-    <p class="section-intro">FreeVoice uses the voices your browser offers. AI voices aren’t available on the website yet. You can keep using your board without downloading an AI voice.</p>
+    <p class="section-intro">FreeVoice uses the voices your browser offers. In English, you can also download <a href="#ai-voices">optional AI voices</a>. Device voices work without this download.</p>
 
     <div class="steps">
       <div class="step-card reveal" style="--step-color:#27AE60;--step-bg:rgba(39,174,96,0.1);--step-border:rgba(39,174,96,0.25)">
@@ -784,6 +798,23 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
           </div>
         </div>
       </div>
+
+      <section class="device-guide" aria-labelledby="ai-voices">
+        <h3 id="ai-voices">Optional English AI voices</h3>
+        <p>Choose from 27 English voices and 6 child presets. Voices run on this device. The presets adjust pitch and speed.</p>
+        <p>With FreeVoice in English, go to <strong>Settings → Voice → AI Voices</strong> and tap <strong>Download Free Voices</strong> (about 125 MB). Keep using your board while the voices load.</p>
+        <p>Tap <strong>Preview</strong> to listen without changing your choice. Tap a name to choose a voice. Try a message offline before relying on it. Choose <strong>Use device voice</strong> to switch back.</p>
+        <p>If the selected voice fails or needs more than 1.5 seconds to start a message, FreeVoice uses a device voice for that message and keeps your choice. Check Settings for <strong>Retry</strong> after an error. Other languages use device voices.</p>
+      </section>
+
+      <section class="device-guide" aria-labelledby="get-more-voices">
+        <h3 id="get-more-voices">Get more voices on your device</h3>
+          <p>If you see only one voice, check that FreeVoice is using the language you want. Your device may offer more voices. Menu names can vary.</p>
+          <p><strong>iPad</strong> · In Settings → Accessibility → <a href="https://support.apple.com/guide/ipad/hear-whats-on-the-screen-or-typed-ipad9a247097/ipados">Read &amp; Speak</a> → Voices, explore voices and dialects. Older iPads may say <a href="https://support.apple.com/en-us/111798">Spoken Content</a>. If your iPad has <a href="https://support.apple.com/en-us/105018">Live Speech</a>, open Settings → Accessibility → Live Speech. Under Voices, tap your keyboard language. Tap the download button beside a voice if you see one.</p>
+          <p><strong>Android</strong> · Open Settings → Accessibility → <a href="https://support.google.com/accessibility/android/answer/6006983?hl=en">Text-to-speech output</a>. Check the language and speech engine. Look for <strong>Install voice data</strong> in your device settings and choose your language.</p>
+          <p><strong>Samsung Galaxy</strong> · Open Settings → General management → <a href="https://www.samsung.com/us/support/answer/ANS10003701/">Text-to-speech</a>. Tap the gear beside <strong>Preferred engine</strong>, then <strong>Install voice data</strong>. With Samsung, tap the download icon and confirm <strong>Download</strong>. With Google, tap the language first, then the download icon.</p>
+          <p>Return to FreeVoice → <strong>Settings → Voice → Device Voices</strong>. New voices your browser offers for this language should appear here. Tap <strong>Preview</strong> to listen. If you still see one voice, that may be all the browser can use. Try a sentence offline before you rely on it away from Wi-Fi.</p>
+      </section>
 
       <div class="step-card reveal reveal-delay-2" style="--step-color:#4FC3F7;--step-bg:rgba(79,195,247,0.1);--step-border:rgba(79,195,247,0.25)">
         <div class="step-num">3</div>
@@ -822,7 +853,7 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
         <div class="step-num">💾</div>
         <div class="step-content">
           <h3>Back up your boards (Export)</h3>
-          <p>Settings → Backup &amp; Restore → <strong>Export Backup</strong>. A JSON file downloads to your device containing all your boards, symbols, and settings — including any photos you've added.</p>
+          <p>Settings → Backup &amp; Restore → <strong>Export JSON</strong>. Keep the file private. It can contain personal information, photos and recordings.</p>
           <p><strong>Save it to iCloud Drive or Google Drive</strong> so you can restore it on any device.</p>
         </div>
       </div>
@@ -831,7 +862,7 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
         <div class="step-num">📥</div>
         <div class="step-content">
           <h3>Restore a backup (Import)</h3>
-          <p>Settings → Backup &amp; Restore → <strong>Import Backup</strong>. Select your backup JSON file. FreeVoice will automatically create a backup of your current data first, then restore the imported boards.</p>
+          <p>In the updated FreeVoice app, go to Settings → Backup &amp; Restore → <strong>Replace all</strong> and choose your backup file. This replaces the current profile and clears its message and typed draft. Download and verify the safety copy before you confirm.</p>
         </div>
       </div>
 
@@ -901,7 +932,7 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
 
       <div class="faq-item" onclick="toggleFaq(this)">
         <div class="faq-q">I forgot my Parent Mode PIN. How do I reset it? <span class="faq-arrow">▼</span></div>
-        <div class="faq-a">If you've forgotten your PIN, you can reset it by clearing FreeVoice's local data. <strong>Warning: this will erase all custom boards and symbols.</strong> Export a backup first if possible (Settings → Backup &amp; Restore → Export Backup).<br><br><strong>On iPad (Safari):</strong> iOS Settings → Safari → Advanced → Website Data → search for "freevoiceaac" → swipe to delete.<br><br><strong>On Android (Chrome):</strong> Chrome Settings → Site Settings → All Sites → freevoiceaac.app → Clear &amp; Reset.<br><br><strong>On any browser:</strong> Open DevTools (F12) → Application → Local Storage → freevoiceaac.app → Clear All.<br><br>After clearing, open FreeVoice again. You'll be prompted to set a new PIN on first entry to Parent Mode. The default PIN before you set one is <strong>1234</strong>.<br><br>To avoid this in future: write your PIN in a safe place, or use a memorable number like a birthday.</div>
+        <div class="faq-a">If you've forgotten your PIN, you can reset it by clearing FreeVoice's local data. <strong>Warning: this will erase all custom boards and symbols.</strong> Export a backup first if possible (Settings → Backup &amp; Restore → Export JSON).<br><br><strong>On iPad (Safari):</strong> iOS Settings → Safari → Advanced → Website Data → search for "freevoiceaac" → swipe to delete.<br><br><strong>On Android (Chrome):</strong> Chrome Settings → Site Settings → All Sites → freevoiceaac.app → Clear &amp; Reset.<br><br><strong>On any browser:</strong> Open DevTools (F12) → Application → Local Storage → freevoiceaac.app → Clear All.<br><br>After clearing, open FreeVoice again. You'll be prompted to set a new PIN on first entry to Parent Mode. The default PIN before you set one is <strong>1234</strong>.<br><br>To avoid this in future: write your PIN in a safe place, or use a memorable number like a birthday.</div>
       </div>
 
       <div class="faq-item" onclick="toggleFaq(this)">
@@ -909,15 +940,23 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
         <div class="faq-a">No. FreeVoice is free forever, for everyone, anywhere in the world. No subscription, no premium tier, no "free trial." The code is open source (MIT license) and the hosting costs essentially nothing. This commitment is non-negotiable — it was built specifically because other AAC tools charge too much.</div>
       </div>
 
-      <div class="faq-item" onclick="toggleFaq(this)">
-        <div class="faq-q">Will my voice move with my backup? <span class="faq-arrow">▼</span></div>
-        <div class="faq-a">A backup can carry your saved choice. It cannot install a voice on another device. After importing, check <strong>Settings → Voice</strong> and test a sentence.</div>
-      </div>
+      <details class="faq-item" id="new-ipad">
+        <summary class="faq-q">What happens if I get a new iPad? <span class="faq-arrow" aria-hidden="true">▼</span></summary>
+        <div class="faq-a">
+          <p>On your old iPad, open FreeVoice → <strong>Settings → Backup &amp; Restore → Export JSON</strong>. Keep the file private and copy it to your new iPad. It can contain personal information, photos and recordings.</p>
+          <p>On the new iPad, open the updated FreeVoice app. Go to <strong>Settings → Backup &amp; Restore → Replace all</strong> and choose the file. This replaces the profile on the new iPad and clears its current message and typed draft. Download and verify the safety copy before you confirm. Keep your old iPad as it is until you’ve checked your boards, tried a recording and heard a sentence on the new one.</p>
+        </div>
+      </details>
 
-      <div class="faq-item" onclick="toggleFaq(this)">
-        <div class="faq-q">Why can’t I download an AI voice? <span class="faq-arrow">▼</span></div>
-        <div class="faq-a">The website uses device voices. You don’t need to fix your browser or download a model. Try <strong>Preview</strong> next to a voice offered on this device, choose it and check that you can hear it on your board.</div>
-      </div>
+      <details class="faq-item" id="transfer-voice">
+        <summary class="faq-q">Will my voice move with my backup? <span class="faq-arrow" aria-hidden="true">▼</span></summary>
+        <div class="faq-a">A backup can carry your saved choice. It cannot install a voice on another device. After importing, check <strong>Settings → Voice</strong> and test a sentence.</div>
+      </details>
+
+      <details class="faq-item" id="download-voice">
+        <summary class="faq-q">Why can’t I download an AI voice? <span class="faq-arrow" aria-hidden="true">▼</span></summary>
+        <div class="faq-a">AI voices are available in English. Check your connection and free space, then try <strong>Retry</strong> in Settings → Voice. You can always choose <strong>Use device voice</strong> if you have an AI voice selected.</div>
+      </details>
 
       <div class="faq-item" onclick="toggleFaq(this)">
         <div class="faq-q">Does FreeVoice work without internet? <span class="faq-arrow">▼</span></div>

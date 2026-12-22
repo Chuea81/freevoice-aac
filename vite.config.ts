@@ -10,6 +10,11 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
+  // Use the same CPU-only runtime for Kokoro and our worker. The WebGPU
+  // backend produced corrupt audio on RDNA 4. Keep the runtime opt-in.
+  resolve: {
+    alias: [{ find: /^onnxruntime-web$/, replacement: 'onnxruntime-web/wasm' }],
+  },
   worker: {
     format: 'es',
   },

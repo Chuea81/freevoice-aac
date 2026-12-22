@@ -796,6 +796,30 @@ test('communication labels slider values, previews Spanish and retries a failed 
   assert.deepEqual(await spoken(page), Array(2).fill(['Quiero ir al parque, por favor.', 'es-ES']));
 });
 
+// The release gate can serve the real previous dist at the same origin.
+// CI exercises the worker transition with an earlier cache fixture.
+async function servePreviousBuild(previous) {
+  previousBuild = previous;
+  await productionServer?.close();
+  productionServer = undefined;
+  if (previous && process.env.AAC_PREVIOUS_DIST) {
+    productionServer = await preview({
+      configFile: false, build: { outDir: process.env.AAC_PREVIOUS_DIST },
+      preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error',
+    });
+  }
+}
+
+async function applyBuildUpdate(page, previous) {
+  await servePreviousBuild(previous);
+  await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
+  await Promise.all([
+    page.waitForEvent('framenavigated', frame => frame === page.mainFrame()),
+    page.getByRole('button', { name: 'Update', exact: true }).tap(),
+  ]);
+  await page.locator('#btn-settings').waitFor();
+}
+
 const savedAI = {
   activeTier: 'kokoro', kokoroVoice: 'af_heart', activeChildPreset: null,
   webSpeechVoiceURI: null, kokoroDeclined: false, kokoroDownloaded: true,
@@ -804,34 +828,15 @@ const savedAI = {
 
 for (const upgrade of [false, true]) {
   test('saved AI voice uses device speech on first tap ' + (upgrade ? 'after Update' : 'offline'), async t => {
-    // Release checks can supply the real prior dist. CI exercises the same
-    // service-worker transition using the previous-build fixture above.
-    previousBuild = upgrade;
-    t.after(async () => {
-      previousBuild = false;
-      await productionServer?.close();
-      productionServer = undefined;
-    });
-    if (upgrade && process.env.AAC_PREVIOUS_DIST) {
-      productionServer = await preview({
-        configFile: false, build: { outDir: process.env.AAC_PREVIOUS_DIST },
-        preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error',
-      });
-    }
+    await servePreviousBuild(upgrade);
+    t.after(() => servePreviousBuild(false));
     const { context, page } = await newDevice(t, { viewport: phone, hasTouch: true });
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await page.evaluate(state => localStorage.setItem('freevoice-tts', JSON.stringify({ state, version: 0 })), savedAI);
     const workers = [];
     page.on('worker', worker => workers.push(worker.url()));
     if (upgrade) {
-      previousBuild = false;
-      await productionServer?.close();
-      productionServer = undefined;
-      await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
-      await Promise.all([
-        page.waitForEvent('framenavigated', frame => frame === page.mainFrame()),
-        page.getByRole('button', { name: 'Update', exact: true }).tap(),
-      ]);
+      await applyBuildUpdate(page, false);
     } else {
       await context.setOffline(true);
       await page.reload();
@@ -856,10 +861,9 @@ for (const upgrade of [false, true]) {
   });
 }
 
-test('communication download consent, cancellation, cached voice, crash and Retry keep one engine', async t => {
+test('website voice installation needs consent, previews keep the selection and failed messages hand off once', async t => {
   const { page } = await newDevice(t, { viewport: phone });
   await page.addInitScript(() => {
-    Object.defineProperty(window, 'crossOriginIsolated', { value: true });
     window.commands = [];
     window.Worker = class {
       constructor() { window.voiceWorker = this; }
@@ -871,6 +875,7 @@ test('communication download consent, cancellation, cached voice, crash and Retr
   await page.reload();
   await page.locator('#btn-settings').click();
   const actions = page.locator('.voice-actions');
+  assert.equal(await page.evaluate(() => self.crossOriginIsolated), false);
   const download = actions.getByText('Download Free Voices');
   await actions.getByText('Not Now').click();
   await page.reload();
@@ -888,14 +893,42 @@ test('communication download consent, cancellation, cached voice, crash and Retr
   await actions.getByText('Retry').click();
   assert.deepEqual(await commands(), ['LOAD', 'LOAD', 'LOAD']);
   await page.evaluate(() => window.emit('LOAD_COMPLETE'));
-  await page.getByRole('button', { name: 'Select Bella voice' }).click();
+  assert.equal(await page.locator('.voice-option-body').count(), 33);
+  assert.equal(await page.locator('.voice-option-child').count(), 6);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-tts')).state.activeTier), 'webspeech');
+  // A delayed frame from selecting Bella must not move Retry out of
+  // view when a different sample fails before the frame is painted.
+  await page.evaluate(() => {
+    const raf = window.requestAnimationFrame;
+    const queued = [];
+    window.requestAnimationFrame = callback => queued.push(callback);
+    window.releaseFrame = () => {
+      window.requestAnimationFrame = raf;
+      for (const cb of queued) cb(performance.now());
+    };
+  });
+  await page.getByRole('button', { name: 'Select Bella voice' }).press('Enter');
   assert.equal(await page.evaluate(() => window.commands.at(-1).voice), 'af_bella');
-  await page.getByRole('button', { name: 'Preview Nicole voice' }).click();
+  const last = page.getByRole('button', { name: 'Preview Lewis voice' });
+  await last.press('Enter');
+  await page.evaluate(() => window.emit('SPEAK_ERROR', { id: window.commands.at(-1).id }));
+  const near = page.locator('.voice-option').filter({ has: last }).getByText('Retry');
+  await near.evaluate(() => window.releaseFrame());
+  assert.ok(await near.evaluate(el => el === document.activeElement &&
+    el.getBoundingClientRect().bottom <= innerHeight && el.getBoundingClientRect().top >= 0));
+  await near.press('Enter');
+  assert.equal(await page.evaluate(() => window.commands.at(-1).voice), 'bm_lewis');
+  const stopSample = page.getByRole('button', { name: 'STOP Lewis voice', exact: true });
+  assert.ok(await stopSample.evaluate(el => el === document.activeElement));
   await page.evaluate(() => window.voiceWorker.onerror({ message: 'preview interrupted' }));
-  await actions.getByText('Retry').click();
+  const reload = actions.getByText('Retry');
+  assert.ok(await reload.evaluate(el => el === document.activeElement &&
+    el.getBoundingClientRect().bottom <= innerHeight && el.getBoundingClientRect().top >= 0));
+  await reload.press('Enter');
   await page.evaluate(() => window.emit('LOAD_COMPLETE'));
   assert.deepEqual((await commands()).slice(-3), ['SPEAK', 'LOAD', 'SPEAK']);
-  assert.equal(await page.evaluate(() => window.commands.at(-1).voice), 'af_nicole');
+  assert.equal(await page.evaluate(() => window.commands.at(-1).voice), 'bm_lewis');
+  assert.ok(await stopSample.evaluate(el => el === document.activeElement));
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-tts')).state.kokoroVoice), 'af_bella');
   await page.reload();
   await page.locator('#btn-settings').waitFor();
@@ -908,22 +941,44 @@ test('communication download consent, cancellation, cached voice, crash and Retr
   assert.deepEqual(await commands(), ['LOAD']);
   await help.click();
   await page.evaluate(() => window.voiceWorker.onerror({ message: 'worker stopped' }));
-  await page.getByRole('button', { name: 'Try again' }).click();
-  await page.evaluate(() => window.emit('LOAD_COMPLETE'));
-  assert.deepEqual(await commands(), ['LOAD', 'SPEAK', 'LOAD', 'SPEAK']);
-  assert.deepEqual(await page.evaluate(() => window.commands.filter(m => m.type === 'SPEAK').map(m => [m.text, m.voice])),
-    Array(2).fill(['I need help', 'af_bella']));
-  await page.evaluate(() => window.emit('AUDIO_READY', {
-    id: window.commands.at(-1).id, sampleRate: 24000, pcm: new Float32Array(2400).buffer,
-  }));
-  await page.getByRole('button', { name: 'Speak sentence' }).waitFor();
+  await page.locator('.speech-device-status:visible').waitFor();
+  assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
   assert.equal(await page.locator('.speech-failure').count(), 0);
-  assert.deepEqual(await spoken(page), []);
+  assert.deepEqual(await commands(), ['LOAD', 'SPEAK']);
+  await page.locator('#btn-settings').click();
+  await actions.getByText('Retry').click();
+  await page.evaluate(() => window.emit('LOAD_COMPLETE'));
+  assert.deepEqual(await commands(), ['LOAD', 'SPEAK', 'LOAD']);
+  assert.equal(await page.getByRole('button', { name: 'Select Bella voice' }).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
   await page.reload();
   await help.click();
   await page.evaluate(() => window.emit('LOAD_COMPLETE'));
   assert.deepEqual(await commands(), ['LOAD', 'SPEAK']);
+  assert.equal(await page.evaluate(() => window.commands[0].cachedOnly), true);
+  assert.equal(await page.evaluate(() => window.commands.at(-1).voice), 'af_bella');
   assert.deepEqual(await spoken(page), []);
+  await page.locator('.speech-device-status:visible').waitFor();
+  await page.evaluate(() => window.emit('AUDIO_READY', {
+    id: window.commands.at(-1).id, sampleRate: 24000, pcm: new Float32Array([0.2, 0.4]).buffer,
+  }));
+  assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
+  await page.locator('#btn-settings').click();
+  await page.getByRole('button', { name: 'Select Puck (Child)' }).click();
+  await page.getByRole('button', { name: 'STOP Puck (Child)', exact: true }).click();
+  await page.reload();
+  await page.locator('#btn-settings').waitFor();
+  assert.deepEqual(await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('freevoice-tts')).state;
+    return [s.kokoroVoice, s.activeChildPreset, s.speechPitch, s.speechRate, window.commands[0].voice];
+  }), ['am_puck', 'child_puck', 1.25, 0.85, 'am_puck']);
+  await page.evaluate(() => window.emit('LOAD_COMPLETE'));
+  await page.locator('#btn-settings').click();
+  await page.getByRole('button', { name: 'Use device voice' }).click();
+  await page.reload();
+  await help.click();
+  assert.deepEqual(await commands(), []);
+  assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
 });
 
 test('communication waits for Update, defers during speech and restores the message once and avatars offline', async t => {
@@ -2281,8 +2336,8 @@ test('Ocean change notice keeps the board usable, stays dismissed offline and ex
     assert.deepEqual(await spoken(page), before);
     await page.locator('#btn-settings').tap();
     await page.getByText(es
-      ? 'Las voces de IA aún no están disponibles en el sitio web. FreeVoice usa las voces de tu dispositivo.'
-      : 'AI voices aren’t available on the website yet. FreeVoice uses your device’s voices.', { exact: true }).waitFor();
+      ? 'Las voces de IA están disponibles en inglés. FreeVoice usa una voz del dispositivo para este idioma.'
+      : 'Choose from 27 English voices and 6 child presets. Voices run on this device.', { exact: true }).waitFor();
     await context.setOffline(true);
     await page.reload();
     await ready.waitFor();
@@ -2535,4 +2590,373 @@ test('Automatic reflects a different language without clearing the saved voice',
   await auto.tap();
   assert.equal(await page.evaluate(() => window.utterances.at(-1).voice.voiceURI), 'test:es');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-tts')).state.webSpeechVoiceURI), 'test:en');
+});
+
+const bilingualVoices = [
+  { name: 'English default', lang: 'en-US', voiceURI: 'test:en', default: true },
+  { name: 'English choice', lang: 'EN_gb', voiceURI: 'chosen:en' },
+  { name: 'Spanish default', lang: 'es-ES', voiceURI: 'test:es', default: true },
+  { name: 'Spanish choice', lang: 'es_MX', voiceURI: 'chosen:es' },
+];
+async function switchLanguage(page, lang) {
+  await page.getByRole('button', { name: lang === 'en' ? /English/ : /Español/ }).tap();
+  await page.locator('.device-default').filter({ hasText: lang === 'en' ? 'Automatic' : 'Automática' }).waitFor();
+}
+const selectedRow = page => page.locator('.device-choice[aria-pressed=true] bdi').first().innerText();
+const chooseVoice = (page, name) => page.locator('.device-choice').filter({ hasText: name }).tap();
+const latestURI = page => page.evaluate(() => window.utterances.at(-1).voice?.voiceURI);
+async function chooseBoth(page) {
+  await publishDeviceVoices(page, bilingualVoices);
+  await page.locator('#btn-settings').tap();
+  await chooseVoice(page, 'English choice');
+  await switchLanguage(page, 'es');
+  await chooseVoice(page, 'Spanish choice');
+  assert.equal(await latestURI(page), 'chosen:es');
+  await switchLanguage(page, 'en');
+  assert.equal(await selectedRow(page), 'English choice');
+}
+
+test('language choices survive offline, empty lists and a missing voice before clearing only Spanish', async t => {
+  const { context, page } = await newDevice(t, { hasTouch: true, viewport: phone });
+  await chooseBoth(page);
+  await page.locator('.settings-back-btn').tap();
+  const help = page.locator('.quickfire-btn').first();
+  await help.tap();
+  assert.equal(await latestURI(page), 'chosen:en');
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  await page.locator('#btn-settings').waitFor();
+  await publishDeviceVoices(page, []);
+  await help.tap();
+  assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
+  assert.equal(await latestURI(page), undefined);
+  await publishDeviceVoices(page, bilingualVoices.filter(v => v.voiceURI !== 'chosen:en'));
+  await help.tap();
+  assert.equal(await latestURI(page), 'test:en');
+  await page.locator('#btn-settings').tap();
+  await page.locator('.missing-voice').waitFor();
+  await switchLanguage(page, 'es');
+  assert.equal(await selectedRow(page), 'Spanish choice');
+  assert.equal(await page.locator('.missing-voice').count(), 0);
+  await page.locator('.device-preview').first().press('Enter');
+  assert.equal(await latestURI(page), 'test:es');
+  assert.equal(await selectedRow(page), 'Spanish choice');
+  await page.locator('.settings-back-btn').tap();
+  await help.tap();
+  assert.equal(await latestURI(page), 'chosen:es');
+  await page.locator('#btn-settings').tap();
+  await page.locator('.device-default').tap();
+  assert.equal(await latestURI(page), 'test:es');
+  await switchLanguage(page, 'en');
+  await publishDeviceVoices(page, bilingualVoices);
+  assert.equal(await selectedRow(page), 'English choice');
+  assert.equal(await page.locator('.missing-voice').count(), 0);
+  assert.equal(await page.locator('.device-voices').count(), 1);
+  await page.reload();
+  await page.locator('#btn-settings').waitFor();
+  await publishDeviceVoices(page, bilingualVoices);
+  await help.tap();
+  assert.equal(await latestURI(page), 'chosen:en');
+  await page.locator('#btn-settings').tap();
+  await switchLanguage(page, 'es');
+  assert.equal(await page.locator('.device-default').getAttribute('aria-pressed'), 'true');
+});
+
+test('language choices merge edits from two open tabs without undoing a different language', async t => {
+  const { context, page } = await newDevice(t, { hasTouch: true, viewport: phone });
+  await chooseBoth(page);
+  const other = await context.newPage();
+  await other.goto(origin + '/app/');
+  await other.locator('#btn-settings').waitFor();
+  await publishDeviceVoices(other, bilingualVoices);
+  await other.locator('#btn-settings').tap();
+  await switchLanguage(other, 'es');
+  // Force the first tab to handle the map event before the second tab
+  // has written its compatibility URI, as can happen in separate processes.
+  await other.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key !== 'freevoice-tts') return save.call(this, key, value);
+      window.flushVoice = () => save.call(this, key, value);
+    };
+  });
+  await other.locator('.device-choice').filter({ hasText: 'Spanish default' }).press('Enter');
+  await switchLanguage(page, 'es');
+  assert.equal(await selectedRow(page), 'Spanish default');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-device-voices-v1')).unresolved), null);
+  await other.evaluate(() => window.flushVoice());
+  await other.close();
+  await page.locator('.settings-back-btn').tap();
+  await page.locator('.quickfire-btn').first().tap();
+  assert.equal(await latestURI(page), 'test:es');
+  await page.locator('#btn-settings').tap();
+  await switchLanguage(page, 'en');
+  await page.locator('.device-default').tap();
+  await page.reload();
+  await page.locator('#btn-settings').waitFor();
+  await publishDeviceVoices(page, bilingualVoices);
+  await page.locator('#btn-settings').tap();
+  assert.equal(await page.locator('.device-default').getAttribute('aria-pressed'), 'true');
+  await switchLanguage(page, 'es');
+  assert.equal(await selectedRow(page), 'Spanish default');
+  await page.locator('.settings-back-btn').tap();
+  await page.locator('.quickfire-btn').first().tap();
+  assert.equal(await latestURI(page), 'test:es');
+});
+
+test('language choices identify a missing legacy voice only after it returns in the other language', async t => {
+  const { page } = await newDevice(t, { hasTouch: true });
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('freevoice-tts'));
+    saved.state.webSpeechVoiceURI = 'chosen:es';
+    localStorage.setItem('freevoice-tts', JSON.stringify(saved));
+  });
+  await page.reload();
+  await page.locator('#btn-settings').tap();
+  await page.locator('.missing-voice').waitFor();
+  await publishDeviceVoices(page, bilingualVoices.slice(0, 2));
+  await chooseVoice(page, 'English choice');
+  await page.reload();
+  await page.locator('#btn-settings').waitFor();
+  await publishDeviceVoices(page, bilingualVoices);
+  await page.locator('#btn-settings').tap();
+  assert.equal(await selectedRow(page), 'English choice');
+  await switchLanguage(page, 'es');
+  assert.equal(await selectedRow(page), 'Spanish choice');
+  await page.locator('.settings-back-btn').tap();
+  await page.locator('.quickfire-btn').first().tap();
+  assert.equal(await latestURI(page), 'chosen:es');
+});
+
+test('language choices survive verified full backup replacement on a new device', async t => {
+  const source = await newDevice(t, { hasTouch: true });
+  await chooseBoth(source.page);
+  const download = source.page.waitForEvent('download');
+  await source.page.getByRole('button', { name: 'Export JSON' }).click();
+  const file = await (await download).path();
+  const data = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(data.version, '3.0');
+  assert.deepEqual(data.profile.preferences.voice.deviceChoices, {
+    byLanguage: { en: 'chosen:en', es: 'chosen:es' }, unresolved: null,
+  });
+  const { page } = await newDevice(t, { hasTouch: true });
+  await page.locator('#btn-settings').tap();
+  await chooseJson(page, 'Replace all', file);
+  const safety = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download safety copy' }).click();
+  await chooseJson(page, 'Verify safety copy', await (await safety).path());
+  await page.getByRole('dialog').getByRole('button', { name: 'Replace all' }).click();
+  await page.locator('#btn-settings').waitFor();
+  await publishDeviceVoices(page, bilingualVoices);
+  await page.locator('.quickfire-btn').first().tap();
+  assert.equal(await latestURI(page), 'chosen:en');
+  await page.locator('#btn-settings').tap();
+  await switchLanguage(page, 'es');
+  await page.locator('.settings-back-btn').tap();
+  await page.locator('.quickfire-btn').first().tap();
+  assert.equal(await latestURI(page), 'chosen:es');
+});
+
+test('language choices survive rollback to the prior release and a second update', async t => {
+  const { page } = await newDevice(t, { hasTouch: true });
+  t.after(() => servePreviousBuild(false));
+  await chooseBoth(page);
+  await page.locator('.settings-back-btn').tap();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const entry = () => page.locator('script[type=module]').first().getAttribute('src');
+  const candidate = await entry();
+  await applyBuildUpdate(page, true);
+  if (process.env.AAC_PREVIOUS_DIST) assert.notEqual(await entry(), candidate);
+  await publishDeviceVoices(page, bilingualVoices);
+  await page.locator('#btn-settings').tap();
+  await switchLanguage(page, 'es');
+  assert.equal(await selectedRow(page), 'Spanish choice');
+  await page.locator('.settings-back-btn').tap();
+  await page.locator('.quickfire-btn').first().tap();
+  assert.equal(await latestURI(page), 'chosen:es');
+  await switchToEnglish();
+  await applyBuildUpdate(page, false);
+  assert.equal(await entry(), candidate);
+  await publishDeviceVoices(page, bilingualVoices);
+  await page.locator('#btn-settings').tap();
+  assert.equal(await selectedRow(page), 'English choice');
+  await switchLanguage(page, 'es');
+  assert.equal(await selectedRow(page), 'Spanish choice');
+  async function switchToEnglish() {
+    await page.locator('#btn-settings').tap();
+    await switchLanguage(page, 'en');
+    await page.locator('.settings-back-btn').tap();
+  }
+});
+
+test('language choices preserve English after clearing Spanish during rollback and switching back', async t => {
+  const { page } = await newDevice(t, { hasTouch: true });
+  t.after(() => servePreviousBuild(false));
+  await chooseBoth(page);
+  await page.locator('.settings-back-btn').tap();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await applyBuildUpdate(page, true);
+  await publishDeviceVoices(page, bilingualVoices);
+  await page.locator('#btn-settings').tap();
+  await switchLanguage(page, 'es');
+  assert.equal(await selectedRow(page), 'Spanish choice');
+  await page.locator('.device-default').tap();
+  await switchLanguage(page, 'en');
+  await page.locator('.settings-back-btn').tap();
+  await applyBuildUpdate(page, false);
+  await publishDeviceVoices(page, bilingualVoices);
+  await page.locator('#btn-settings').tap();
+  assert.equal(await selectedRow(page), 'English choice');
+  await switchLanguage(page, 'es');
+  assert.equal(await page.locator('.device-default').getAttribute('aria-pressed'), 'true');
+});
+
+async function androidModel(t, viewport = phone, isolated = true) {
+  const { page, context } = await newDevice(t, { viewport, hasTouch: true });
+  await page.evaluate(state => localStorage.setItem('freevoice-tts', JSON.stringify({ version: 0, state })), savedAI);
+  await page.addInitScript(available => {
+    Object.defineProperty(window, 'crossOriginIsolated', { value: available });
+    window.Capacitor = { getPlatform: () => 'android' };
+    window.commands = [];
+    window.Worker = class {
+      constructor() { window.model = this; }
+      postMessage(message) {
+        if (message.type === 'RECACHE') return;
+        window.commands.push(message.type);
+        if (message.type === 'SPEAK') this.id = message.id;
+      }
+      emit(type) {
+        this.onmessage({ data: {
+          type, id: this.id, device: 'wasm', error: 'offline', sampleRate: 24000,
+          pcm: new Float32Array([0.2, 0.4]).buffer,
+        } });
+      }
+      terminate() {}
+    };
+  }, isolated);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  await page.locator('#btn-settings').waitFor();
+  return page;
+}
+
+test('Android offline delay keeps Stop in place, drops late audio and preserves the selected model', async t => {
+  const page = await androidModel(t);
+  const stop = page.locator('#btn-speak');
+  const help = page.locator('.quickfire-btn').first();
+  await page.evaluate(() => { window.speechMode = 'hold'; });
+  await help.tap();
+  const before = await stop.boundingBox();
+  await page.locator('.speech-device-status:visible').waitFor();
+  assert.deepEqual(await stop.boundingBox(), before);
+  assert.equal(await stop.getAttribute('aria-label'), 'Stop speaking');
+  assert.equal(await page.locator('.speech-device-status').innerText(), 'Using a device voice.');
+  await page.evaluate(() => window.model.emit('LOAD_COMPLETE'));
+  assert.deepEqual(await page.evaluate(() => window.commands), ['LOAD']);
+  await stop.tap();
+  assert.equal(await page.locator('.speech-device-status').isVisible(), false);
+  assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
+  await page.locator('#btn-settings').tap();
+  await page.getByText(/Your AI voice took too long/).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Select Heart voice' }).getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', { name: /Español/ }).tap();
+  await page.getByText(/Tu voz de IA tardó demasiado/).waitFor();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-tts')).state.activeTier), 'kokoro');
+});
+
+test('Android load failure and device failure keep the draft, retry only device and let Settings recover silently', async t => {
+  const page = await androidModel(t, { width: 768, height: 1024 });
+  await page.locator('#btn-keyboard').tap();
+  const draft = page.locator('.speech-keyboard-input');
+  await draft.fill('Wait for me');
+  await page.evaluate(() => { window.speechMode = 'fail'; });
+  await page.locator('#btn-speak').tap();
+  await page.evaluate(() => window.model.emit('LOAD_ERROR'));
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await retry.waitFor();
+  assert.equal(await draft.inputValue(), 'Wait for me');
+  assert.equal(await page.locator('.speech-device-status').isVisible(), false);
+  await page.getByRole('button', { name: 'Show message', exact: true }).last().tap();
+  await page.getByRole('dialog').getByText('Wait for me', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { window.speechMode = 'hold'; });
+  await retry.press('Enter');
+  await page.locator('.speech-device-status:visible').waitFor();
+  assert.equal(await page.locator('.speech-failure').count(), 0);
+  await page.evaluate(() => window.utterances.at(-1).onend());
+  await page.getByRole('button', { name: 'Speak sentence' }).waitFor();
+  assert.deepEqual(await spoken(page), Array(2).fill(['Wait for me', 'en-US']));
+  assert.deepEqual(await page.evaluate(() => window.commands), ['LOAD']);
+  await page.locator('#btn-settings').tap();
+  await page.getByText(/Your AI voice couldn’t start/).waitFor();
+  await page.getByRole('button', { name: /Español/ }).tap();
+  await page.getByText(/Tu voz de IA no pudo iniciarse/).waitFor();
+  await page.getByRole('button', { name: 'Reintentar', exact: true }).tap();
+  await page.evaluate(() => window.model.emit('LOAD_COMPLETE'));
+  await page.getByText(/Tu voz de IA no pudo iniciarse/).waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => window.commands), ['LOAD', 'LOAD']);
+  assert.equal((await spoken(page)).length, 2);
+});
+
+test('Android without model isolation preserves the installed choice and speaks once on the first tap', async t => {
+  const page = await androidModel(t, phone, false);
+  await page.locator('.quickfire-btn').first().tap();
+  await page.locator('.speech-device-status:visible').waitFor();
+  assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
+  assert.deepEqual(await page.evaluate(() => window.commands), []);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-tts')).state.activeTier), 'kokoro');
+});
+
+test('device guide offers vendor links and a keyboard-accessible unclipped new-iPad FAQ', async t => {
+  const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.route('**/*', route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
+  await page.goto(origin + '/guide.html');
+  assert.deepEqual(await page.locator('.device-guide a').evaluateAll(links => links.map(a => a.hostname)),
+    ['support.apple.com', 'support.apple.com', 'support.apple.com', 'support.google.com', 'www.samsung.com']);
+  assert.match(await page.locator('#voices').textContent(), /Download Free Voices/);
+  assert.match(await page.locator('#voices').textContent(), /1.5 seconds/);
+  assert.doesNotMatch(await page.locator('body').textContent(), /aren’t available on the website/);
+  assert.match(await page.locator('#backup').textContent(), /Export JSON/);
+  assert.match(await page.locator('#backup').textContent(), /Replace all/);
+  for (const id of ['#download-voice', '#transfer-voice']) {
+    const trigger = page.locator(id + ' summary');
+    await trigger.press('Enter');
+    const help = page.locator(id + ' .faq-a');
+    await help.waitFor();
+    assert.ok(await help.evaluate(el => el.clientHeight >= el.scrollHeight));
+    await trigger.press('Space');
+    await help.waitFor({ state: 'hidden' });
+  }
+  await page.locator('#new-ipad summary').press('Enter');
+  const answer = page.locator('#new-ipad .faq-a');
+  await answer.waitFor();
+  assert.match(await answer.innerText(), /verify the safety copy/);
+  assert.ok(await answer.evaluate(e => e.clientHeight >= e.scrollHeight));
+  assert.equal(await page.locator('.device-guide').count(), 2);
+  assert.ok(await page.locator('.device-guide').evaluateAll(rows => rows.every(e => e.scrollWidth <= e.clientWidth)));
+});
+
+test('Android zoomed landscape keeps Stop and the device notice visible when Help has focus', async t => {
+  const page = await androidModel(t, { width: 422, height: 195 });
+  await page.evaluate(() => { window.speechMode = 'hold'; });
+  const help = page.locator('.quickfire-btn').first();
+  await help.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await help.press('Enter');
+  const stop = page.locator('#btn-speak');
+  await page.getByRole('button', { name: 'Stop speaking' }).waitFor();
+  const before = await stop.boundingBox();
+  await page.locator('.speech-device-status:visible').waitFor();
+  assert.deepEqual(await stop.boundingBox(), before);
+  const bottom = (await page.locator('#tab-bar').boundingBox()).y;
+  for (const control of [stop, page.locator('.speech-device-status')]) {
+    const box = await control.boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= bottom, JSON.stringify(box));
+  }
+  assert.ok(await help.evaluate(el => el === document.activeElement));
+  await stop.tap();
+  assert.equal(await page.locator('.speech-device-status').isVisible(), false);
 });

@@ -1,5 +1,8 @@
+import { isAndroidApp } from '../utils/androidSpeech';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { deviceVoicesKey, identifyDeviceVoice, readDeviceChoices, validateDeviceChoices, type DeviceChoices } from '../utils/deviceVoiceChoices';
+import { primarySpeechLanguage } from '../utils/voiceDetection';
 
 export type VoiceTier = 'kokoro' | 'personal' | 'webspeech';
 
@@ -43,15 +46,18 @@ export interface TTSState {
   kokoroStatus: 'idle' | 'downloading' | 'ready' | 'error';
   kokoroProgress: number; // 0-100
   kokoroError: string | null;
+  fallbackReason: 'delay' | 'error' | null; // Session only
   kokoroDeclined: boolean; // User said "not now" to download prompt
   kokoroDownloaded: boolean; // Model was successfully downloaded (persisted)
+  webVoiceInstalled: boolean; // This browser completed an explicit download after the website relaunch
   kokoroDevice: 'webgpu' | 'wasm' | null; // Which device loaded
   kokoroLoadingFromCache: boolean; // True when reloading cached model (not fresh download)
 
   // Voice selection
   activeTier: VoiceTier;
   kokoroVoice: KokoroVoice;
-  webSpeechVoiceURI: string | null; // null = automatic
+  webSpeechVoiceURI: string | null; // compatibility with single-voice clients
+  deviceChoices: DeviceChoices;
   // Keep the original automatic recommendation stable on this device without
   // turning it into a manual selection or copying it to another device.
   automaticVoiceURI: string | null;
@@ -77,27 +83,48 @@ export interface TTSState {
   setActiveTier: (tier: VoiceTier) => void;
   setKokoroVoice: (voice: KokoroVoice) => void;
   setChildPreset: (presetId: string) => void;
-  setWebSpeechVoiceURI: (uri: string | null) => void;
+  setWebSpeechVoiceURI: (language: string, uri: string | null) => void;
+  identifySavedVoice: (voices: SpeechSynthesisVoice[]) => void;
   setPersonalVoiceAvailable: (v: boolean) => void;
   setSpeechRate: (r: number) => void;
   setSpeechPitch: (p: number) => void;
   setSpeechVolume: (v: number) => void;
-  setHydrated: (v: boolean) => void;
+  hydrateVoices: () => void;
+}
+
+// An older tab must merge its edit into the latest choices, even when a
+// storage event is still queued. Runtime audio state stays in this tab.
+function latestSelection(state: TTSState) {
+  try {
+    // A live edit publishes both values in one write. The older client's
+    // separate URI can still be one write behind when the event arrives.
+    const raw = localStorage.getItem(deviceVoicesKey);
+    if (!raw) return state;
+    const stored = JSON.parse(raw);
+    const deviceChoices = validateDeviceChoices(stored);
+    const webSpeechVoiceURI = typeof stored.lastURI === 'string' ? stored.lastURI : null;
+    return { deviceChoices, webSpeechVoiceURI };
+  } catch {
+    return state;
+  }
 }
 
 export const useTTSStore = create<TTSState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       kokoroStatus: 'idle',
       kokoroProgress: 0,
       kokoroError: null,
+      fallbackReason: null,
       kokoroDeclined: false,
       kokoroDownloaded: false,
+      webVoiceInstalled: false,
       kokoroDevice: null,
       kokoroLoadingFromCache: false,
       activeTier: 'webspeech',
       kokoroVoice: 'af_heart', // Warmest, most natural — best default for a child's AAC
       webSpeechVoiceURI: null,
+      deviceChoices: { byLanguage: {}, unresolved: null },
       automaticVoiceURI: null,
       personalVoiceAvailable: false,
       activeChildPreset: null,
@@ -113,7 +140,7 @@ export const useTTSStore = create<TTSState>()(
       setKokoroDownloaded: (v) => set({ kokoroDownloaded: v }),
       setKokoroDevice: (d) => set({ kokoroDevice: d }),
       setKokoroLoadingFromCache: (v) => set({ kokoroLoadingFromCache: v }),
-      setActiveTier: (tier) => set({ activeTier: tier }),
+      setActiveTier: (tier) => set({ activeTier: tier, fallbackReason: null }),
       // Direct voice selection clears any active child-preset marker because
       // the user is intentionally leaving the preset's bundled pitch/rate.
       setKokoroVoice: (voice) => set({ kokoroVoice: voice, activeChildPreset: null }),
@@ -127,12 +154,40 @@ export const useTTSStore = create<TTSState>()(
           activeChildPreset: preset.id,
         });
       },
-      setWebSpeechVoiceURI: (uri) => set({ webSpeechVoiceURI: uri }),
+      setWebSpeechVoiceURI: (language, uri) => {
+        const { deviceChoices } = latestSelection(get());
+        const byLanguage = { ...deviceChoices.byLanguage, [primarySpeechLanguage(language)]: uri };
+        const next = { ...deviceChoices, byLanguage };
+        localStorage.setItem(deviceVoicesKey, JSON.stringify({ ...next, lastURI: uri }));
+        set({ deviceChoices: next, webSpeechVoiceURI: uri });
+      },
+      identifySavedVoice: (voices) => {
+        if (!get().deviceChoices.unresolved) return;
+        const { deviceChoices, webSpeechVoiceURI } = latestSelection(get());
+        const next = identifyDeviceVoice(deviceChoices, webSpeechVoiceURI, voices);
+        if (next === deviceChoices) return;
+        try {
+          localStorage.setItem(deviceVoicesKey, JSON.stringify({ ...next, lastURI: webSpeechVoiceURI }));
+          set({ deviceChoices: next, webSpeechVoiceURI });
+        } catch { /* Retry migration later without interrupting speech. */ }
+      },
       setPersonalVoiceAvailable: (v) => set({ personalVoiceAvailable: v }),
       setSpeechRate: (r) => set({ speechRate: r }),
       setSpeechPitch: (p) => set({ speechPitch: p }),
       setSpeechVolume: (v) => set({ speechVolume: v }),
-      setHydrated: (v) => set({ hydrated: v }),
+      hydrateVoices: () => {
+        const legacy = get().webSpeechVoiceURI;
+        let choices: DeviceChoices = { byLanguage: {}, unresolved: legacy };
+        try {
+          choices = readDeviceChoices(localStorage, legacy);
+          // Record a rollback edit once. Otherwise an old Automatic choice
+          // could clear another language each time the interface changes.
+          if (localStorage.getItem(deviceVoicesKey)) {
+            localStorage.setItem(deviceVoicesKey, JSON.stringify({ ...choices, lastURI: legacy }));
+          }
+        } catch { /* A damaged language list must not silence the board. */ }
+        set({ deviceChoices: choices, hydrated: true });
+      },
     }),
     {
       name: 'freevoice-tts',
@@ -145,22 +200,35 @@ export const useTTSStore = create<TTSState>()(
         automaticVoiceURI: s.automaticVoiceURI,
         kokoroDeclined: s.kokoroDeclined,
         kokoroDownloaded: s.kokoroDownloaded,
+        webVoiceInstalled: s.webVoiceInstalled,
         speechRate: s.speechRate,
         speechPitch: s.speechPitch,
         speechVolume: s.speechVolume,
       }),
+      // Only a cold launch reconciles old-client changes. In a live tab,
+      // use Zustand's read-only merge so an event never echoes a stale URI.
+      merge: (persisted, current) => current.hydrated
+        ? { ...current, ...latestSelection(current) }
+        : { ...current, ...(persisted as Partial<TTSState>) },
       onRehydrateStorage: () => (state) => {
-        if (state) {
+        if (state && !state.hydrated) {
           // Pre-June websites installed and selected Kokoro automatically.
-          // Persist device speech before first render where the worker can't run.
-          // A future change to isolation alone must not restart that download.
+          // A legacy download or a restored backup is not browser consent.
           if (state.activeTier === 'kokoro' &&
-              (!globalThis.crossOriginIsolated || state.kokoroDeclined || !state.kokoroDownloaded)) {
+              ((!isAndroidApp() && state.webVoiceInstalled !== true) || state.kokoroDeclined || !state.kokoroDownloaded)) {
             state.setActiveTier('webspeech');
           }
-          state.setHydrated(true);
+          state.hydrateVoices();
         }
       },
     }
   )
 );
+
+// Refresh open pickers and the compatibility URI when another tab edits a
+// language. Listening only to the language map avoids echoing TTS writes.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', event => {
+    if (event.key === deviceVoicesKey) void useTTSStore.persist.rehydrate();
+  });
+}

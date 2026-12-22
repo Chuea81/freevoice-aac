@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { resolveDeviceVoice } from '../../hooks/useTTS';
 import { useTTSStore } from '../../store/ttsStore';
+import { savedDeviceVoice } from '../../utils/deviceVoiceChoices';
 import { classifyWebSpeechVoices, primarySpeechLanguage } from '../../utils/voiceDetection';
 import { BoardIcon } from '../BoardIcon';
 import './DeviceVoices.css';
@@ -36,15 +37,13 @@ function SampleError({ retry }: { retry: () => void }) {
 export function DeviceVoices({ voices, onChoose, onPreview, playing, failed, onStop }: Props) {
   const { t, i18n } = useTranslation();
   const language = primarySpeechLanguage(i18n.language);
-  const saved = useTTSStore(s => s.webSpeechVoiceURI);
+  const saved = useTTSStore(s => savedDeviceVoice(s.deviceChoices, language));
   const automatic = useTTSStore(s => s.automaticVoiceURI);
   const [expanded, setExpanded] = useState(false);
   const rows = classifyWebSpeechVoices(voices, language);
   const active = resolveDeviceVoice(voices, saved ?? automatic, language);
   const selected = rows.some(row => row.voice.voiceURI === saved) ? saved : null;
-  // A known choice in a different language leaves this language on Automatic.
-  // A genuinely missing voice still has its own recovery prompt.
-  const automaticHere = !saved || (!selected && voices.some(v => v.voiceURI === saved));
+  const automaticHere = !saved;
   const collapsed = rows.slice(0, 3);
   // Keep the active voice reachable on return, without moving the list
   // underneath someone while they compare samples.

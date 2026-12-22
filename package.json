@@ -11,7 +11,7 @@
     "test:touch": "node --test tests/touch.test.mjs",
     "test:backup": "node --import tsx --test tests/backup.test.ts tests/preferences.test.ts",
     "test:recovery": "node --test tests/recovery.test.mjs",
-    "test:speech": "node --import tsx --test tests/speech-engine.test.mjs",
+    "test:speech": "node --import tsx --test tests/speech-engine.test.mjs tests/android-fallback.test.mjs",
     "test:vocabulary": "node --import tsx --test tests/vocabulary.test.ts tests/bilingual-review.test.mjs tests/partner-review.test.mjs",
     "test:review": "node --test tests/review.test.mjs tests/landing.test.mjs",
     "review:aac": "node scripts/review-aac.mjs",
@@ -45,6 +45,7 @@
     "i18next": "^25.10.10",
     "i18next-browser-languagedetector": "^8.2.1",
     "kokoro-js": "^1.2.1",
+    "onnxruntime-web": "1.31.1",
     "pako": "^2.1.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
@@ -75,9 +76,10 @@
     "vite-plugin-pwa": "^1.2.0"
   },
   "overrides": {
+    "onnxruntime-web": "$onnxruntime-web",
     "protobufjs": "^7.6.4",
-    "@xmldom/xmldom": "^0.8.13",
     "tar": "^8.1.10",
-    "sharp": "$sharp"
+    "sharp": "$sharp",
+    "plist": "5.0.1"
   }
 }

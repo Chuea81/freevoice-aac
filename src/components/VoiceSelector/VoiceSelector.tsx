@@ -1,56 +1,15 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTTSStore, CHILD_VOICE_PRESETS, type KokoroVoice } from '../../store/ttsStore';
+import { isAndroidApp } from '../../utils/androidSpeech';
+import { BoardIcon } from '../BoardIcon';
+import { AMERICAN_FEMALE, AMERICAN_MALE, BRITISH_FEMALE, BRITISH_MALE, type VoiceTile } from '../../utils/kokoroVoices';
+import { savedDeviceVoice } from '../../utils/deviceVoiceChoices';
 import { classifyWebSpeechVoices, primarySpeechLanguage } from '../../utils/voiceDetection';
-import { useTTS, loadKokoro, chooseDeviceVoice } from '../../hooks/useTTS';
+import { useTTS, loadKokoro, canLoadKokoro, chooseDeviceVoice } from '../../hooks/useTTS';
 import { DeviceVoices } from './DeviceVoices';
 
-type Preview = { deviceVoiceURI?: string; voice?: KokoroVoice; pitch?: number; rate?: number };
-
-interface VoiceTile {
-  id: KokoroVoice;
-  label: string;
-  description: string;
-}
-
-const AMERICAN_FEMALE: VoiceTile[] = [
-  { id: 'af_heart',   label: 'Heart',   description: 'Warm · Recommended' },
-  { id: 'af_bella',   label: 'Bella',   description: 'Bright · Premium' },
-  { id: 'af_nicole',  label: 'Nicole',  description: 'Calm · ASMR-style' },
-  { id: 'af_aoede',   label: 'Aoede',   description: 'Smooth' },
-  { id: 'af_kore',    label: 'Kore',    description: 'Clear' },
-  { id: 'af_sarah',   label: 'Sarah',   description: 'Natural' },
-  { id: 'af_alloy',   label: 'Alloy',   description: 'Bright' },
-  { id: 'af_nova',    label: 'Nova',    description: 'Energetic' },
-  { id: 'af_sky',     label: 'Sky',     description: 'Soft, airy' },
-  { id: 'af_jessica', label: 'Jessica', description: 'Light' },
-  { id: 'af_river',   label: 'River',   description: 'Mellow' },
-];
-
-const AMERICAN_MALE: VoiceTile[] = [
-  { id: 'am_michael', label: 'Michael', description: 'Deep' },
-  { id: 'am_adam',    label: 'Adam',    description: 'Warm' },
-  { id: 'am_fenrir',  label: 'Fenrir',  description: 'Strong' },
-  { id: 'am_puck',    label: 'Puck',    description: 'Energetic' },
-  { id: 'am_echo',    label: 'Echo',    description: 'Smooth' },
-  { id: 'am_eric',    label: 'Eric',    description: 'Clear' },
-  { id: 'am_liam',    label: 'Liam',    description: 'Friendly' },
-  { id: 'am_onyx',    label: 'Onyx',    description: 'Resonant' },
-];
-
-const BRITISH_FEMALE: VoiceTile[] = [
-  { id: 'bf_emma',     label: 'Emma',     description: 'Clear' },
-  { id: 'bf_isabella', label: 'Isabella', description: 'Polished' },
-  { id: 'bf_alice',    label: 'Alice',    description: 'Soft' },
-  { id: 'bf_lily',     label: 'Lily',     description: 'Light' },
-];
-
-const BRITISH_MALE: VoiceTile[] = [
-  { id: 'bm_george', label: 'George', description: 'Warm' },
-  { id: 'bm_fable',  label: 'Fable',  description: 'Narrator' },
-  { id: 'bm_daniel', label: 'Daniel', description: 'Friendly' },
-  { id: 'bm_lewis',  label: 'Lewis',  description: 'Deep' },
-];
+type Preview = { tile?: string; deviceVoiceURI?: string; voice?: KokoroVoice; pitch?: number; rate?: number };
 
 function readDeviceVoices() {
   try { return Array.from(window.speechSynthesis?.getVoices() ?? []); }
@@ -59,6 +18,7 @@ function readDeviceVoices() {
 
 function useDeviceVoices() {
   const [voices, setVoices] = useState(readDeviceVoices);
+  useEffect(() => { useTTSStore.getState().identifySavedVoice(voices); }, [voices]);
   useEffect(() => {
     const synth = window.speechSynthesis;
     const refresh = () => setVoices(readDeviceVoices());
@@ -75,9 +35,9 @@ function MissingDeviceVoice({ voices, onChoose }: {
 }) {
   const { t, i18n } = useTranslation();
   const language = primarySpeechLanguage(i18n.language);
-  const saved = useTTSStore(s => s.webSpeechVoiceURI);
+  const saved = useTTSStore(s => savedDeviceVoice(s.deviceChoices, language));
   const [choice, setChoice] = useState<string | null>(null);
-  if (!saved || voices.some(v => v.voiceURI === saved)) return null;
+  if (!saved || voices.some(v => v.voiceURI === saved && primarySpeechLanguage(v.lang) === language)) return null;
   const replacements = classifyWebSpeechVoices(voices, language).map(row => row.voice);
   const none = ['en', 'es'].includes(language) ? 'voicePrompt.none' : 'voicePrompt.noMatch';
   const available = replacements.some(v => v.voiceURI === choice);
@@ -107,7 +67,7 @@ export function VoiceSelector() {
   const {
     kokoroStatus, kokoroVoice, setKokoroVoice,
     activeChildPreset, setChildPreset,
-    activeTier, setActiveTier, kokoroDeclined, kokoroProgress, kokoroLoadingFromCache,
+    activeTier, setActiveTier, fallbackReason, kokoroDeclined, kokoroProgress, kokoroLoadingFromCache,
     speechRate, setSpeechRate,
     speechPitch, setSpeechPitch,
     speechVolume, setSpeechVolume,
@@ -119,12 +79,41 @@ export function VoiceSelector() {
   const voices = useDeviceVoices();
   const [sample, setSample] = useState<string | null>(null);
   const english = primarySpeechLanguage(i18n.language) === 'en';
-  const available = globalThis.crossOriginIsolated && english;
-  const modelSelected = available && activeTier === 'kokoro';
+  const available = canLoadKokoro() && english;
+  const selected = activeTier === 'kokoro';
+  const modelSelected = selected && english;
   const [failed, setFailed] = useState<Preview | null>(null);
   const failedModelPreview = available && kokoroStatus === 'error' && failed && (modelSelected || failed.voice);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const request = useRef(0);
+  const loadRetry = useRef<HTMLButtonElement>(null);
+  const sampleError = useRef<HTMLDivElement>(null);
+  const sampleControl = useRef<HTMLButtonElement>(null);
+  const returnToSample = useRef(false);
+  const revealSelection = useRef(false);
+
+  // Collapse the device list and reveal the chosen row in one layout.
+  // A deferred scroll can pull a newer sample or its Retry off screen.
+  useLayoutEffect(() => {
+    if (modelSelected && revealSelection.current) {
+      revealSelection.current = false;
+      sampleControl.current?.closest('.voice-option')?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [modelSelected]);
+
+  useLayoutEffect(() => {
+    if (failedModelPreview) {
+      loadRetry.current?.focus();
+      loadRetry.current?.scrollIntoView({ block: 'nearest' });
+    } else if (failed?.tile) {
+      sampleError.current?.querySelector('button')?.focus();
+      sampleError.current?.scrollIntoView({ block: 'nearest' });
+    } else if (returnToSample.current && kokoroStatus === 'ready') {
+      returnToSample.current = false;
+      sampleControl.current?.focus();
+      sampleControl.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [failed, failedModelPreview, kokoroStatus]);
 
   useEffect(() => () => {
     request.current++;
@@ -137,7 +126,7 @@ export function VoiceSelector() {
     clearTimeout(timer.current);
     cancel();
     setFailed(null);
-    setSample(options.deviceVoiceURI ?? null);
+    setSample(options.tile ?? options.deviceVoiceURI ?? null);
     const play = async () => {
       const result = await speak(t('previewPhrase'), { ...options, language: i18n.language });
       if (sequence === request.current && result === 'failed') setFailed(options);
@@ -147,19 +136,44 @@ export function VoiceSelector() {
   }
 
   function selectDeviceVoice(uri: string | null) {
-    useTTSStore.getState().setWebSpeechVoiceURI(uri);
+    useTTSStore.getState().setWebSpeechVoiceURI(i18n.language, uri);
     preview(uri ? { deviceVoiceURI: uri } : {});
   }
 
-  function selectModel() {
+  function selectModel(tile: string) {
+    revealSelection.current = !modelSelected;
     setActiveTier('kokoro');
-    preview();
+    preview({ tile });
+  }
+
+  function sampleButton(tile: string, label: string, options: Preview) {
+    const playing = isSpeaking && sample === tile;
+    const action = t(playing ? 'speech.stop' : 'voicePrompt.preview');
+    return (
+      <>
+        <button type="button" className="voice-preview-btn" aria-label={action + ' ' + label}
+          ref={sample === tile ? sampleControl : null}
+          onClick={() => playing ? cancel() : preview({ ...options, tile })}>
+          <BoardIcon name={playing ? 'stop' : 'speak'} />{action}
+        </button>
+        {failed?.tile === tile && (
+          <div className="voice-actions voice-tile-error" role="alert" ref={sampleError}>
+            <span>{t('voicePrompt.previewFailed')}</span>
+            <button type="button" onClick={() => {
+              returnToSample.current = true;
+              preview(failed);
+            }}>{t('voicePrompt.retry')}</button>
+          </div>
+        )}
+      </>
+    );
   }
 
   function device(decline: boolean) {
     request.current++;
     clearTimeout(timer.current);
     setFailed(null);
+    returnToSample.current = false;
     chooseDeviceVoice(decline);
   }
 
@@ -174,22 +188,14 @@ export function VoiceSelector() {
               <button
                 type="button"
                 className="voice-option-body"
-                onClick={() => { setKokoroVoice(v.id); selectModel(); }}
+                onClick={() => { setKokoroVoice(v.id); selectModel(v.id); }}
                 aria-pressed={active}
                 aria-label={`Select ${v.label} voice`}
               >
-                <div className="voice-option-name">{v.label}</div>
+                <div className="voice-option-name">{v.label}{active && ' ✓'}</div>
                 <div className="voice-option-desc">{v.description}</div>
               </button>
-              <button
-                type="button"
-                className="voice-preview-btn"
-                onClick={(e) => { e.stopPropagation(); preview({ voice: v.id }); }}
-                aria-label={`Preview ${v.label} voice`}
-                title={`Preview ${v.label}`}
-              >
-                ▶
-              </button>
+              {sampleButton(v.id, v.label + ' voice', { voice: v.id })}
             </div>
           );
         })}
@@ -207,8 +213,11 @@ export function VoiceSelector() {
             [...AMERICAN_FEMALE, ...AMERICAN_MALE, ...BRITISH_FEMALE, ...BRITISH_MALE].find(v => v.id === kokoroVoice)?.label ?? kokoroVoice)
             : t('voicePrompt.device')}
         </p>
+        {selected && fallbackReason && (
+          <p className="voice-info">{t(fallbackReason === 'error' ? 'voicePrompt.fallbackError' : 'voicePrompt.fallbackDelay')}</p>
+        )}
         {!modelSelected && (
-          <MissingDeviceVoice key={i18n.language} voices={voices} onChoose={selectDeviceVoice} />
+          <MissingDeviceVoice key={'missing-' + i18n.language} voices={voices} onChoose={selectDeviceVoice} />
         )}
         {([
           ['speed', speechRate, setSpeechRate, 0.5, 1.5],
@@ -230,14 +239,14 @@ export function VoiceSelector() {
         <button className="voice-test-btn" onClick={() => isSpeaking ? cancel() : preview()}>
           {isSpeaking ? t('speech.stop') : t('settings.testVoice')}
         </button>
-        {failed && !failedModelPreview && !failed.deviceVoiceURI && (
+        {failed && !failed.tile && !failedModelPreview && !failed.deviceVoiceURI && (
           <div className="voice-actions" role="alert">
             <span>{t('voicePrompt.previewFailed')}</span>
             <button onClick={() => preview(failed)}>{t('voicePrompt.retry')}</button>
           </div>
         )}
         {!modelSelected && (
-          <DeviceVoices key={i18n.language} voices={voices} onChoose={selectDeviceVoice}
+          <DeviceVoices key={'list-' + i18n.language} voices={voices} onChoose={selectDeviceVoice}
             onPreview={deviceVoiceURI => preview({ deviceVoiceURI })}
             failed={failed?.deviceVoiceURI} playing={isSpeaking ? sample : null} onStop={cancel} />
         )}
@@ -245,8 +254,13 @@ export function VoiceSelector() {
 
       <section className="settings-section">
         <h2 className="settings-section-title">{t('settings.aiVoices')}</h2>
-        <p className="voice-info">{t(available ? 'voicePrompt.subtitle' : 'voicePrompt.unavailable')}</p>
-        {available && (
+        {available ? (
+          <>
+            <p className="voice-info">{t('voicePrompt.subtitle')}</p>
+            <p className="voice-info">{t('voicePrompt.downloadInfo')}</p>
+          </>
+        ) : !english && <p className="voice-info">{t('voicePrompt.unavailable')}</p>}
+        {(available || (selected && fallbackReason === 'error')) && (
           <div className="voice-actions">
             <span role="status">
               {kokoroStatus === 'ready' && t('voicePrompt.ready')}
@@ -255,7 +269,16 @@ export function VoiceSelector() {
               {kokoroStatus === 'error' && t('voicePrompt.failed')}
             </span>
             {(kokoroStatus === 'idle' || kokoroStatus === 'error') && (
-              <button onClick={() => failedModelPreview ? preview(failed) : loadKokoro(true)}>
+              <button ref={loadRetry} onClick={() => {
+                if (selected && isAndroidApp() && kokoroStatus === 'error') {
+                  setFailed(null);
+                  loadKokoro();
+                } else if (failedModelPreview) {
+                  returnToSample.current = !!failed.tile;
+                  loadKokoro(true);
+                  preview(failed);
+                } else loadKokoro(true);
+              }}>
                 {t(kokoroStatus === 'error' ? 'voicePrompt.retry' : 'voicePrompt.download')}
               </button>
             )}
@@ -284,25 +307,14 @@ export function VoiceSelector() {
                       <button
                         type="button"
                         className="voice-option-body"
-                        onClick={() => { setChildPreset(p.id); selectModel(); }}
+                        onClick={() => { setChildPreset(p.id); selectModel(p.id); }}
                         aria-pressed={active}
                         aria-label={`Select ${p.label}`}
                       >
-                        <div className="voice-option-name">{p.label}</div>
+                        <div className="voice-option-name">{p.label}{active && ' ✓'}</div>
                         <div className="voice-option-desc">{p.description}</div>
                       </button>
-                      <button
-                        type="button"
-                        className="voice-preview-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          preview({ voice: p.voice, pitch: p.pitch, rate: p.rate });
-                        }}
-                        aria-label={`Preview ${p.label}`}
-                        title={`Preview ${p.label}`}
-                      >
-                        ▶
-                      </button>
+                      {sampleButton(p.id, p.label, { voice: p.voice, pitch: p.pitch, rate: p.rate })}
                     </div>
                   );
                 })}

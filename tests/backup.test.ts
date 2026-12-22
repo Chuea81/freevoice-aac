@@ -93,7 +93,7 @@ test('export and replace preserve media bytes, MIME, overrides, URLs, catalog id
   await exportProfile();
   const saved = await downloads[0].text();
   const wire = JSON.parse(saved);
-  assert.equal(wire.version, '2.0');
+  assert.equal(wire.version, '3.0');
   assert.equal(wire.profile.symbols.find(s => s.id === custom.id).audioBlob.byteLength, sample.byteLength);
   await db.boards.delete(boards[1].id);
   await db.symbols.clear();
@@ -129,6 +129,9 @@ test('malformed or incompatible backups cannot replace an existing profile', asy
   const original = JSON.parse(await downloads[0].text());
   for (const change of [
     p => { p.version = '99.0'; },
+    p => { delete p.profile.preferences.voice.deviceChoices; },
+    p => { p.profile.preferences.voice.deviceChoices.byLanguage = { 'en_US': 'device' }; },
+    p => { p.profile.preferences.voice.deviceChoices.unresolved = {}; },
     p => { Object.assign(p, p.profile); delete p.profile; },
     p => { p.profile.symbols[0].audioBlob = { encoding: 'base64', data: 'YWJj', byteLength: 20 }; },
     p => { p.profile.symbols[0].boardId = 'missing'; },
@@ -393,4 +396,16 @@ test('Replace all reports only a changed, newly enabled or removed Settings PIN'
   assert.equal(await warning(pin('old', false)), 'removePin');
   assert.equal(await warning([]), 'removePin');
   assert.equal((await db.settings.get('parentPin'))?.value, 'old');
+});
+
+test('version 2 full profiles with one device voice still pass replacement and merge', async () => {
+  await makeProfile();
+  await exportProfile();
+  const prior = JSON.parse(await downloads[0].text());
+  prior.version = '2.0';
+  prior.profile.preferences.voice = { webSpeechVoiceURI: 'one:legacy' };
+  const file = asFile(prior);
+  await replaceWithVerifiedBackup(file);
+  assert.deepEqual(await db.symbols.get(custom.id), custom);
+  assert.equal((await mergeImport(file)).success, true);
 });

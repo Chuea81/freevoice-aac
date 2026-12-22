@@ -3,7 +3,7 @@ import Dexie from 'dexie';
 import { currentMealSpeech, displaySymbol } from '../data/boardVocabulary';
 import pako from 'pako';
 import { db, type Board, type Symbol, type SymbolOverride } from '../db';
-import { decodeProfile, decodeRows, encodeMedia, fromBase64, isObject, toBase64, type ProfileRows } from './backupFormat';
+import { decodeProfile, decodeRows, encodeMedia, fromBase64, isObject, profileVersion, toBase64, type ProfileRows } from './backupFormat';
 import { capturePreferences, restorePreferences, validatePreferences } from './backupPreferences';
 
 const tables = [db.boards, db.symbols, db.settings, db.symbolOverrides];
@@ -19,7 +19,7 @@ async function readProfile(): Promise<ProfileRows> {
 async function serializeProfile(rows: ProfileRows, exportedAt: string) {
   const data = {
     type: 'freevoice-profile',
-    version: '2.0',
+    version: profileVersion,
     exportedAt,
     appVersion: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0',
     profile: {
@@ -55,8 +55,8 @@ export async function exportProfile(): Promise<void> {
 async function readBackup(file: File) {
   const data: unknown = JSON.parse(await file.text());
   const decoded = decodeProfile(data);
-  const preferences = isObject(data) && data.version === '2.0' && isObject(data.profile)
-    ? validatePreferences(data.profile.preferences) : undefined;
+  const preferences = isObject(data) && (data.version === '2.0' || data.version === profileVersion) && isObject(data.profile)
+    ? validatePreferences(data.profile.preferences, data.version === profileVersion) : undefined;
   return { ...decoded, preferences };
 }
 

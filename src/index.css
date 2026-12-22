@@ -1775,7 +1775,7 @@ body {
 .voice-group:first-child { margin-top: 0; }
 .voice-group-title {
   font-family: var(--font-body);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 900;
   letter-spacing: 1.4px;
   text-transform: uppercase;
@@ -1788,7 +1788,7 @@ body {
 }
 .voice-group-emoji { font-size: 16px; line-height: 1; }
 .voice-group-hint {
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
@@ -1828,8 +1828,8 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-.voice-option-name { font-size: 13px; font-weight: 900; color: var(--text-primary); }
-.voice-option-desc { font-size: 11px; font-weight: 700; color: var(--text-tertiary); margin-top: 2px; line-height: 1.3; }
+.voice-option-name { font-size: 15px; overflow-wrap: anywhere; font-weight: 900; color: var(--text-primary); }
+.voice-option-desc { font-size: 13px; overflow-wrap: anywhere; font-weight: 700; color: var(--text-tertiary); margin-top: 2px; line-height: 1.3; }
 
 .voice-preview-btn {
   flex-shrink: 0;
@@ -4290,9 +4290,20 @@ body {
 .voice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .voice-actions span:empty { display: none; }
 .voice-test-btn { background: #17633f; }
-.voice-preview-btn { min-width: 44px; min-height: 44px; }
+.voice-preview-btn {
+  width: 76px;
+  min-height: 56px;
+  flex-direction: column;
+  gap: 3px;
+  font: 800 13px var(--font-body);
+}
+.voice-selector .voice-option { flex-wrap: wrap; }
+.voice-selector .voice-option-body { flex-basis: 0; }
+.voice-tile-error { flex: 0 0 100%; margin: 0; padding: 8px 12px; }
+.voice-tile-error span { flex: 1 1 115px; }
+.voice-selector .voice-info + .voice-info { margin-top: 6px; }
 .voice-group-title { flex-wrap: wrap; }
-.voice-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.voice-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 226px), 1fr)); }
 
 .android-install-banner, .update-banner {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -4489,3 +4500,15 @@ body {
   .picture-actions { flex-wrap: nowrap; }
 }
 .picture-trial button[aria-disabled="true"] { opacity: .65; cursor: progress; }
+
+/* Reserve the line for Android AI requests so Stop stays under the finger. */
+.speech-device-status {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  color: #204a29;
+  font: 700 0.875rem/1.25 var(--font-body);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+[data-ocean] .speech-device-status { color: #fff; }
+#speech-bar:has(.highlight-palette-popover) .speech-device-status { grid-row: 3; }

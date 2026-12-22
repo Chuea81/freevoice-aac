@@ -13,6 +13,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(FreeVoiceSpeech.class);
         super.onCreate(savedInstanceState);
 
         // Enable edge-to-edge layout so content extends to system UI edges
@@ -28,8 +29,7 @@ public class MainActivity extends BridgeActivity {
         webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
         webView.getSettings().setJavaScriptEnabled(true);
 
-        // Enable Web Speech API (required for device voice synthesis)
-        // Some Android versions block this by default
+        // Keep local app settings available inside the WebView.
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setDatabaseEnabled(true);
 

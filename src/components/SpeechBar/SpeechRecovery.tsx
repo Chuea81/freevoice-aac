@@ -49,17 +49,17 @@ export function ShowMessageButton({ composition }: { composition: string }) {
 
 export function SpeechFailureNotice({ focusSpeak }: { focusSpeak: () => void }) {
   const { t } = useTranslation();
-  const { failed, retrying } = useSpeechFeedback();
+  const { failed, retrying, usingDevice } = useSpeechFeedback();
   const retryButton = useRef<HTMLButtonElement>(null);
   // At high zoom the board scrolls above fixed tabs. Reveal the recovery
   // actions after any Search dialog has returned focus to its opener.
   useLayoutEffect(() => {
-    if (!failed) return;
+    if (!failed || retrying) return;
     const frame = requestAnimationFrame(() => {
       retryButton.current?.closest('.speech-failure')?.scrollIntoView({ block: 'nearest' });
     });
     return () => cancelAnimationFrame(frame);
-  }, [failed]);
+  }, [failed, retrying]);
 
   const retry = useTouchDelay(async () => {
     const initiator = retryButton.current;
@@ -72,7 +72,7 @@ export function SpeechFailureNotice({ focusSpeak }: { focusSpeak: () => void }) 
     focusSpeak();
   });
 
-  if (!failed) return null;
+  if (!failed || (retrying && usingDevice)) return null;
   return (
     <div className="speech-failure">
       <p role="alert" aria-busy={retrying}>

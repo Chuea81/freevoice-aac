@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useBoardStore } from '../../store/boardStore';
 import { usePlaybackFinish } from '../../hooks/useTTS';
-import { dismissSpeechFailure, speakMessage } from '../../store/speechFeedbackStore';
+import { useTTSStore } from '../../store/ttsStore';
+import { dismissSpeechFailure, speakMessage, useSpeechFeedback } from '../../store/speechFeedbackStore';
 import { ShowMessageButton, SpeechFailureNotice } from './SpeechRecovery';
 import { HIGHLIGHT_COLORS, useHighlightStore } from '../../store/highlightStore';
 import { useFirstThenStore } from '../../store/firstThenStore';
@@ -54,8 +55,21 @@ export function SpeechBar({ onOpenSettings, onOpenSearch, onOpenProfile }: Props
   const showKeyboard = useBoardStore(s => s.keyboardOpen);
   const setShowKeyboard = useBoardStore(s => s.setKeyboardOpen);
   const [overflow, setOverflow] = useState({ before: false, after: false });
+  const usingDevice = useSpeechFeedback(s => s.usingDevice);
+  const aiSelected = useTTSStore(s => s.activeTier === 'kokoro');
   const finishPlayback = usePlaybackFinish();
   const isSpeaking = !!finishPlayback;
+  const statusRef = useRef<HTMLSpanElement>(null);
+
+  // A zoomed landscape board can scroll the start of the toolbar out of
+  // view when Help gets keyboard focus. Reveal the reserved line and Stop
+  // together at the start of playback, before a handoff can occur.
+  useLayoutEffect(() => {
+    const line = statusRef.current;
+    if (!aiSelected || !isSpeaking || !line || !window.matchMedia('(max-height: 360px)').matches) return;
+    if (line.getBoundingClientRect().top < 0) line.scrollIntoView({ block: 'start', behavior: 'instant' });
+    speakBtnRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }, [aiSelected, isSpeaking]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Keep a sentence in the language in which it was composed after a UI switch.
@@ -257,6 +271,12 @@ export function SpeechBar({ onOpenSettings, onOpenSearch, onOpenProfile }: Props
       </div>
       </div>
 
+      {aiSelected && (
+        <span ref={statusRef} className="speech-device-status" aria-live="off"
+          style={{ visibility: usingDevice ? 'visible' : 'hidden' }}>
+          {t('voicePrompt.usingDevice')}
+        </span>
+      )}
       <div className="speech-bar-buttons">
         <button
           ref={speakBtnRef}

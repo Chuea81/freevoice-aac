@@ -3,6 +3,8 @@ import { useTTSStore, type KokoroVoice } from '../store/ttsStore';
 import { useBoardStore } from '../store/boardStore';
 import { primarySpeechLanguage, unlockIOSSpeech } from '../utils/voiceDetection';
 import i18n from '../i18n';
+import { isAndroidApp, nativeSpeech } from '../utils/androidSpeech';
+import { savedDeviceVoice } from '../utils/deviceVoiceChoices';
 
 // I18N-02: Kokoro only has English voices. For any other UI language, route to
 // the OS Web Speech engine AND tell it the language (BCP-47), or a Spanish/
@@ -21,7 +23,7 @@ export type SpeechOutcome = 'completed' | 'failed' | 'cancelled';
 interface Playback {
   result: Promise<SpeechOutcome>;
   finish: (outcome: SpeechOutcome) => void;
-  watch: (ms: number) => void;
+  watch: (ms: number, timeout?: () => void) => void;
   cleanup?: (outcome: SpeechOutcome) => void;
 }
 
@@ -48,6 +50,7 @@ export function cancelSpeech(): void {
 }
 
 const START_TIMEOUT_MS = 8000;
+const AI_START_MS = 1500;
 function beginPlayback(): Playback {
   cancelSpeech();
   let timer: ReturnType<typeof setTimeout>;
@@ -62,10 +65,10 @@ function beginPlayback(): Playback {
       resolveResult(outcome);
       speakingListeners.forEach((listener) => listener());
     },
-    watch(ms) {
+    watch(ms, timeout = () => playback.finish('failed')) {
       if (activePlayback !== playback) return;
       clearTimeout(timer);
-      timer = setTimeout(() => playback.finish('failed'), ms);
+      timer = setTimeout(timeout, ms);
     },
   };
   activePlayback = playback;
@@ -76,12 +79,15 @@ function beginPlayback(): Playback {
 
 let worker: Worker | null = null;
 let speakBatch = 0;
-let pendingSynthesis: {
+interface Synthesis {
+  deadline?: number;
+  handoff?: (reason: 'delay' | 'error') => void;
   id: string;
   playback: Playback;
   send: () => void;
   ready: (pcm: ArrayBuffer, sampleRate: number) => void;
-} | null = null;
+}
+let pendingSynthesis: Synthesis | null = null;
 
 let loadTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -90,12 +96,18 @@ function discardWorker() {
   const previous = worker;
   worker = null;
   previous?.terminate?.();
-  pendingSynthesis?.playback.finish('failed');
+  const pending = pendingSynthesis;
+  if (pending?.handoff) pending.handoff('error');
+  else pending?.playback.finish('failed');
 }
 
 function workerFailed(error: string) {
   discardWorker();
-  useTTSStore.setState({ kokoroStatus: 'error', kokoroError: error, kokoroLoadingFromCache: false });
+  const { activeTier, fallbackReason } = useTTSStore.getState();
+  useTTSStore.setState({
+    kokoroStatus: 'error', kokoroError: error, kokoroLoadingFromCache: false,
+    fallbackReason: activeTier === 'kokoro' ? 'error' : fallbackReason,
+  });
 }
 
 export function chooseDeviceVoice(decline = false) {
@@ -104,7 +116,7 @@ export function chooseDeviceVoice(decline = false) {
     discardWorker();
     useTTSStore.setState({ kokoroStatus: 'idle', kokoroLoadingFromCache: false });
   }
-  useTTSStore.setState({ activeTier: 'webspeech', kokoroDeclined: decline });
+  useTTSStore.setState({ activeTier: 'webspeech', kokoroDeclined: decline, fallbackReason: null });
 }
 
 function watchLoad() {
@@ -112,12 +124,19 @@ function watchLoad() {
   loadTimer = setTimeout(() => workerFailed('Model loading timed out'), 90000);
 }
 
+// Native Android still needs its isolated WebView. Website voices use
+// single-threaded WebAssembly, including on hosts without COOP/COEP.
+export function canLoadKokoro() {
+  return !isAndroidApp() || globalThis.crossOriginIsolated;
+}
+
 // Downloads are explicit. Only a previously installed, selected voice may
 // start loading in the background or on a board Retry.
 export function loadKokoro(download = false) {
   const state = useTTSStore.getState();
   if (state.kokoroStatus === 'downloading' || state.kokoroStatus === 'ready') return;
-  if (!globalThis.crossOriginIsolated || (!download && (!state.kokoroDownloaded || state.kokoroDeclined))) {
+  if (!canLoadKokoro() || (!download && (!state.kokoroDownloaded || state.kokoroDeclined ||
+      (!isAndroidApp() && !state.webVoiceInstalled)))) {
     workerFailed('Voice unavailable');
     return;
   }
@@ -127,7 +146,10 @@ export function loadKokoro(download = false) {
   });
   try {
     watchLoad();
-    getWorker().postMessage({ type: 'LOAD', dtype: 'q8', voice: state.kokoroVoice, speed: state.speechRate });
+    getWorker().postMessage({
+      type: 'LOAD', voice: state.kokoroVoice, speed: state.speechRate,
+      cachedOnly: !download && !isAndroidApp(), android: isAndroidApp(),
+    });
   } catch {
     workerFailed('Speech worker could not start');
   }
@@ -145,10 +167,10 @@ function getWorker(): Worker {
       const pending = pendingSynthesis;
       if (pending && msg.id === pending.id) {
         if (msg.type === 'AUDIO_READY') {
-          pendingSynthesis = null;
           pending.ready(msg.pcm, msg.sampleRate);
         } else if (msg.type === 'SPEAK_ERROR') {
-          pending.playback.finish('failed');
+          if (pending.handoff) workerFailed('Speech synthesis failed');
+          else pending.playback.finish('failed');
         }
       }
       if (msg.type === 'LOAD_PROGRESS') {
@@ -160,7 +182,9 @@ function getWorker(): Worker {
         clearTimeout(loadTimer);
         useTTSStore.setState({
           kokoroStatus: 'ready', kokoroDownloaded: true, kokoroDevice: msg.device,
+          webVoiceInstalled: !isAndroidApp(),
           kokoroLoadingFromCache: false,
+          ...(useTTSStore.getState().fallbackReason === 'error' && { fallbackReason: null }),
         });
         pendingSynthesis?.send();
       }
@@ -225,9 +249,11 @@ export function resolveDeviceVoice(voices: SpeechSynthesisVoice[], voiceURI: str
 // fresh profiles used before the picker, separately from a deliberate choice.
 function seedVoiceURIIfMissing(): void {
   if (typeof window === 'undefined' || !window.speechSynthesis) return;
-  const { automaticVoiceURI } = useTTSStore.getState();
+  const { automaticVoiceURI, identifySavedVoice } = useTTSStore.getState();
+  const voices = window.speechSynthesis.getVoices();
+  identifySavedVoice(voices);
   if (automaticVoiceURI) return;
-  const best = bestAvailableVoice(window.speechSynthesis.getVoices());
+  const best = bestAvailableVoice(voices);
   if (best) useTTSStore.setState({ automaticVoiceURI: best.voiceURI });
 }
 
@@ -249,7 +275,7 @@ function attachVoicesListener(): void {
 
 attachVoicesListener();
 
-// When the user changes speech rate or voice, re-run the worker's common-word
+// When the user changes speech rate or voice, re-run the worker's Help
 // precache for the new (voice, speed) pair. Debounced 1s so dragging the
 // slider doesn't fire dozens of precache jobs — only the settled value does.
 // Module-level so we have exactly one subscription per app, not one per
@@ -258,14 +284,14 @@ let recacheTimer: ReturnType<typeof setTimeout> | null = null;
 let lastRecacheSig = '';
 
 useTTSStore.subscribe((state) => {
-  if (state.kokoroStatus !== 'ready') return;
+  if (state.kokoroStatus !== 'ready' || state.activeTier !== 'kokoro') return;
   if (!worker) return; // Worker not initialized yet — LOAD will handle initial precache
   const sig = `${state.kokoroVoice}:${state.speechRate.toFixed(2)}`;
   if (sig === lastRecacheSig) return;
   lastRecacheSig = sig;
   if (recacheTimer) clearTimeout(recacheTimer);
   recacheTimer = setTimeout(() => {
-    if (useTTSStore.getState().kokoroStatus !== 'ready') return;
+    if (useTTSStore.getState().kokoroStatus !== 'ready' || useTTSStore.getState().activeTier !== 'kokoro') return;
     try {
       worker?.postMessage({ type: 'RECACHE', voice: state.kokoroVoice, speed: state.speechRate });
     } catch { /* Background caching is optional. */ }
@@ -317,26 +343,42 @@ async function warmAudioContext(ctx: AudioContext): Promise<void> {
   }
 }
 
-async function playPcm(playback: Playback, pcm: ArrayBuffer, sampleRate: number, volume: number, pitch: number) {
-  // Limit resume/warm-up too: suspended contexts need not reject their promises.
-  playback.watch(START_TIMEOUT_MS);
+// Keep ownership through resume and warm-up. Handoff retains the same
+// playback (and Stop button) but invalidates every AI continuation.
+async function playPcm(request: Synthesis, pcm: ArrayBuffer, sampleRate: number, volume: number, pitch: number) {
+  const { playback, deadline } = request;
+  const current = () => pendingSynthesis === request && activePlayback === playback;
+  const fail = () => {
+    if (!current()) return;
+    if (request.handoff) workerFailed('Voice audio unavailable');
+    else playback.finish('failed');
+  };
+  if (!deadline) playback.watch(START_TIMEOUT_MS);
   try {
-    if (!(pcm instanceof ArrayBuffer) || !pcm.byteLength || !(sampleRate > 0)) {
-      playback.finish('failed');
-      return;
+    if (!(pcm instanceof ArrayBuffer) || !pcm.byteLength || !Number.isFinite(sampleRate) || sampleRate <= 0) return fail();
+    const samples = new Float32Array(pcm);
+    let first = 0;
+    if (deadline) {
+      if (!samples.every(Number.isFinite)) return fail();
+      first = samples.findIndex(value => Math.abs(value) > 0.0001);
+      if (first < 0) return fail();
+      if (performance.now() >= deadline) return request.handoff?.('delay');
     }
     const ctx = getAudioContext();
     if (ctx.state !== 'running') await ctx.resume();
-    if (activePlayback !== playback) return;
+    if (!current()) return;
+    if (ctx.state !== 'running') return fail();
     await warmAudioContext(ctx);
-    if (activePlayback !== playback) return;
+    if (!current()) return;
+    if (ctx.state !== 'running') return fail();
 
-    const samples = new Float32Array(pcm);
     const buffer = ctx.createBuffer(1, samples.length, sampleRate);
     buffer.copyToChannel(samples, 0);
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
+    const detach = playback.cleanup;
     playback.cleanup = (outcome) => {
+      detach?.(outcome);
       source.onended = null;
       if (outcome !== 'completed') {
         try { source.stop(); } catch { /* Not started or already ended. */ }
@@ -346,32 +388,53 @@ async function playPcm(playback: Playback, pcm: ArrayBuffer, sampleRate: number,
     };
     source.buffer = buffer;
     gain.gain.value = volume;
-    if (pitch !== 1 && Number.isFinite(pitch) && pitch > 0 && source.detune) {
-      source.detune.value = Math.log2(pitch) * 1200;
-    }
+    const speed = source.detune && Number.isFinite(pitch) && pitch > 0 ? pitch : 1;
+    if (speed !== 1) source.detune.value = Math.log2(speed) * 1200;
     source.connect(gain);
     gain.connect(ctx.destination);
-    playback.watch(5000 + 1000 * buffer.duration / Math.min(pitch || 1, 1));
+    if (deadline && performance.now() + 1000 * first / sampleRate / speed >= deadline) {
+      return request.handoff?.('delay');
+    }
+    // After start succeeds, an interruption can only fail this request.
+    // It must never repeat potentially audible words on another engine.
     source.onended = () => playback.finish('completed');
     source.start(0);
+    pendingSynthesis = null;
+    playback.watch(5000 + 1000 * buffer.duration / Math.min(speed, 1));
+    if (deadline && useTTSStore.getState().fallbackReason) useTTSStore.setState({ fallbackReason: null });
   } catch {
-    playback.finish('failed');
+    fail();
   }
 }
 
+let deviceRequest = 0;
 function startWebSpeech(
-  playback: Playback, text: string, voiceURI: string | null,
-  rate: number, pitch: number, volume: number, lang: string, previewOnly = false,
+  playback: Playback, text: string, previewURI: string | undefined,
+  rate: number, pitch: number, volume: number, lang: string,
 ) {
   const synth = window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance !== 'function') {
-    playback.finish('failed');
+    const engine = nativeSpeech();
+    // A named preview must never demonstrate the default voice.
+    if (!engine || previewURI) return playback.finish('failed');
+    const id = String(++deviceRequest);
+    const voiceURI = savedDeviceVoice(useTTSStore.getState().deviceChoices, lang);
+    playback.cleanup = outcome => {
+      if (outcome !== 'completed') void engine.stop({ id }).catch(() => {});
+    };
+    playback.watch(10000 + 400 * text.length / Math.max(0.1, rate));
+    void engine.speak({ id, text, language: lang, voiceURI, rate, pitch, volume })
+      .then(() => playback.finish('completed'), () => playback.finish('failed'));
     return;
   }
-  const voice = resolveDeviceVoice(synth.getVoices(), voiceURI, primarySpeechLanguage(lang));
+  const voices = synth.getVoices();
+  useTTSStore.getState().identifySavedVoice(voices);
+  const { deviceChoices, automaticVoiceURI } = useTTSStore.getState();
+  const uri = previewURI ?? savedDeviceVoice(deviceChoices, lang) ?? automaticVoiceURI;
+  const voice = resolveDeviceVoice(voices, uri, primarySpeechLanguage(lang));
   // A requested sample must never demonstrate a different voice if its
   // device entry disappears between rendering the row and tapping Preview.
-  if (previewOnly && voice?.voiceURI !== voiceURI) {
+  if (previewURI && voice?.voiceURI !== previewURI) {
     playback.finish('failed');
     return;
   }
@@ -398,8 +461,22 @@ function startWebSpeech(
   synth.speak(utterance);
 }
 
-export function speak(text: string, overrides?: { voice?: KokoroVoice; deviceVoiceURI?: string; pitch?: number; rate?: number; volume?: number; language?: string }): Promise<SpeechOutcome> {
+interface SpeechOptions {
+  voice?: KokoroVoice;
+  deviceVoiceURI?: string;
+  pitch?: number;
+  rate?: number;
+  volume?: number;
+  language?: string;
+  // Only committed messages opt in. Samples, recordings and auditory cues
+  // remain faithful to their source even when the selected voice fails.
+  onHandoff?: () => void;
+  retryDevice?: boolean;
+}
+
+export function speak(text: string, overrides?: SpeechOptions): Promise<SpeechOutcome> {
   if (!text.trim()) return Promise.resolve('cancelled');
+  const started = performance.now();
   const playback = beginPlayback();
   try {
     const state = useTTSStore.getState();
@@ -408,33 +485,64 @@ export function speak(text: string, overrides?: { voice?: KokoroVoice; deviceVoi
     const pitch = overrides?.pitch ?? state.speechPitch;
     const volume = overrides?.volume ?? state.speechVolume;
     const lang = speechLangFor(overrides?.language ?? i18n.language);
-    const model = globalThis.crossOriginIsolated && !overrides?.deviceVoiceURI &&
+    const selected = state.activeTier === 'kokoro' && primarySpeechLanguage(lang) === 'en';
+    const canHandoff = selected && !!overrides?.onHandoff && !overrides.voice && !overrides.deviceVoiceURI;
+    const model = (canLoadKokoro() || canHandoff) && !overrides?.deviceVoiceURI &&
       primarySpeechLanguage(lang) === 'en' && (state.activeTier === 'kokoro' || !!overrides?.voice);
-    const processed = useBoardStore.getState().getPronunciation(text, model ? voice : '');
-    if (model) {
-      const id = String(++speakBatch);
-      pendingSynthesis = {
-        id, playback,
-        send: () => {
-          if (activePlayback !== playback) return;
-          playback.watch(20000 + 150 * processed.length);
-          try {
-            getWorker().postMessage({ type: 'SPEAK', text: processed, voice, speed: rate, id, batch: speakBatch });
-          } catch {
-            workerFailed('Speech worker could not synthesize');
-          }
-        },
-        ready: (pcm, sampleRate) => { void playPcm(playback, pcm, sampleRate, volume, pitch); },
-      };
-      playback.cleanup = () => {
-        if (pendingSynthesis?.id === id) pendingSynthesis = null;
-      };
-      if (state.kokoroStatus === 'ready') pendingSynthesis.send();
-      else loadKokoro();
-    } else {
-      const uri = overrides?.deviceVoiceURI ?? state.webSpeechVoiceURI ?? state.automaticVoiceURI;
-      startWebSpeech(playback, processed, uri, rate, pitch, volume, lang, !!overrides?.deviceVoiceURI);
+    const deviceText = useBoardStore.getState().getPronunciation(text);
+    if (overrides?.retryDevice || !model) {
+      if (overrides?.retryDevice) overrides.onHandoff?.();
+      if (selected && !overrides?.retryDevice && !canLoadKokoro()) playback.finish('failed');
+      else startWebSpeech(playback, deviceText, overrides?.deviceVoiceURI, rate, pitch, volume, lang);
+      return playback.result;
     }
+
+    const processed = useBoardStore.getState().getPronunciation(text, voice);
+    const id = String(++speakBatch);
+    const deadline = canHandoff ? started + AI_START_MS : undefined;
+    let sent = false;
+    let received = false;
+    const request: Synthesis = {
+      id, playback, deadline,
+      handoff: canHandoff ? reason => {
+        if (activePlayback !== playback || pendingSynthesis !== request) return;
+        pendingSynthesis = null;
+        try { playback.cleanup?.('cancelled'); } catch { /* Unstarted source. */ }
+        playback.cleanup = undefined;
+        playback.watch(START_TIMEOUT_MS);
+        try {
+          overrides.onHandoff?.();
+          useTTSStore.setState({ fallbackReason: reason });
+          startWebSpeech(playback, deviceText, undefined, rate, pitch, volume, lang);
+        } catch { playback.finish('failed'); }
+      } : undefined,
+      send: () => {
+        if (sent || pendingSynthesis !== request) return;
+        sent = true;
+        if (deadline && performance.now() >= deadline) return request.handoff?.('delay');
+        if (!deadline) playback.watch(20000 + 150 * processed.length);
+        try {
+          getWorker().postMessage({ type: 'SPEAK', text: processed, voice, speed: rate, id, batch: speakBatch });
+        } catch {
+          workerFailed('Speech worker could not synthesize');
+        }
+      },
+      ready: (pcm, sampleRate) => {
+        if (received || !sent) return;
+        received = true;
+        void playPcm(request, pcm, sampleRate, volume, pitch);
+      },
+    };
+    pendingSynthesis = request;
+    playback.cleanup = () => {
+      if (pendingSynthesis === request) pendingSynthesis = null;
+    };
+    if (deadline) playback.watch(Math.max(0, Math.ceil(deadline - performance.now())), () => request.handoff?.('delay'));
+    if (selected && state.kokoroStatus === 'error') {
+      if (request.handoff) request.handoff('error');
+      else playback.finish('failed');
+    } else if (state.kokoroStatus === 'ready') request.send();
+    else loadKokoro();
   } catch {
     playback.finish('failed');
   }
@@ -501,7 +609,7 @@ export function useTTS() {
 
   useEffect(() => {
     const { activeTier, kokoroDownloaded, kokoroStatus, kokoroDeclined } = useTTSStore.getState();
-    if (globalThis.crossOriginIsolated && activeTier === 'kokoro' && kokoroDownloaded && !kokoroDeclined && kokoroStatus === 'idle') {
+    if (canLoadKokoro() && activeTier === 'kokoro' && kokoroDownloaded && !kokoroDeclined && kokoroStatus === 'idle') {
       loadKokoro();
     }
   }, []);

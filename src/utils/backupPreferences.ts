@@ -1,3 +1,5 @@
+import { deviceVoicesKey, readDeviceChoices, validateDeviceChoices, type DeviceChoices } from './deviceVoiceChoices';
+
 // Portable choices persisted outside IndexedDB by the language detector and Zustand.
 // Model downloads and device capabilities belong to the destination device.
 interface VoicePreferences {
@@ -5,6 +7,7 @@ interface VoicePreferences {
   kokoroVoice?: string;
   activeChildPreset?: string | null;
   webSpeechVoiceURI?: string | null;
+  deviceChoices?: DeviceChoices;
   speechRate?: number;
   speechPitch?: number;
   speechVolume?: number;
@@ -28,10 +31,13 @@ function nullableString(value: unknown): string | null {
   throw new Error('Invalid text in profile preferences.');
 }
 
-export function validatePreferences(value: unknown): BackupPreferences {
+export function validatePreferences(value: unknown, requireChoices = false): BackupPreferences {
   const prefs = object(value);
   const source = object(prefs.voice);
   const voice: VoicePreferences = {};
+  if (requireChoices || 'deviceChoices' in source) {
+    voice.deviceChoices = validateDeviceChoices(source.deviceChoices);
+  }
   if ('activeTier' in source) {
     const tier = source.activeTier;
     if (tier !== 'kokoro' && tier !== 'personal' && tier !== 'webspeech') throw new Error('Invalid voice type.');
@@ -65,23 +71,28 @@ function browserStorage() {
 }
 
 export function capturePreferences(storage = browserStorage()): BackupPreferences {
+  const voice = readState(storage, 'freevoice-tts');
+  const deviceChoices = readDeviceChoices(storage, nullableString(voice.webSpeechVoiceURI ?? null));
   return validatePreferences({
     language: storage?.getItem('fv_language') ?? null,
     characterId: readState(storage, 'freevoice-character').selectedCharacterId ?? null,
-    voice: readState(storage, 'freevoice-tts'),
+    voice: { ...voice, deviceChoices },
   });
 }
 
 export function restorePreferences(prefs: BackupPreferences, storage = browserStorage()): () => void {
   if (!storage) return () => {};
   const localVoice = readState(storage, 'freevoice-tts');
+  const { deviceChoices, ...voice } = prefs.voice;
   const values = new Map<string, string | null>([
     ['fv_language', prefs.language],
     ['freevoice-character', JSON.stringify({ version: 0, state: { selectedCharacterId: prefs.characterId } })],
+    [deviceVoicesKey, deviceChoices ? JSON.stringify({ ...deviceChoices, lastURI: voice.webSpeechVoiceURI ?? null }) : null],
     ['freevoice-tts', JSON.stringify({ version: 0, state: {
       kokoroDownloaded: localVoice.kokoroDownloaded === true,
       kokoroDeclined: localVoice.kokoroDeclined === true,
-      ...prefs.voice,
+      ...voice,
+      webVoiceInstalled: localVoice.webVoiceInstalled === true,
     } })],
   ]);
   const previous = new Map<string, string | null>();
