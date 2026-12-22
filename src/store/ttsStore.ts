@@ -1,3 +1,4 @@
+import { ENGLISH_VOICES } from '../utils/kokoroVoices';
 import { isAndroidApp } from '../utils/androidSpeech';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -46,7 +47,7 @@ export interface TTSState {
   kokoroStatus: 'idle' | 'downloading' | 'ready' | 'error';
   kokoroProgress: number; // 0-100
   kokoroError: string | null;
-  fallbackReason: 'delay' | 'error' | null; // Session only
+  fallbackReason: 'error' | null; // Session only
   kokoroDeclined: boolean; // User said "not now" to download prompt
   kokoroDownloaded: boolean; // Model was successfully downloaded (persisted)
   webVoiceInstalled: boolean; // This browser completed an explicit download after the website relaunch
@@ -90,6 +91,11 @@ export interface TTSState {
   setSpeechPitch: (p: number) => void;
   setSpeechVolume: (v: number) => void;
   hydrateVoices: () => void;
+}
+
+export function selectedVoiceName({ activeChildPreset, kokoroVoice }: TTSState) {
+  return CHILD_VOICE_PRESETS.find(preset => preset.id === activeChildPreset)?.label ??
+    ENGLISH_VOICES.find(voice => voice.id === kokoroVoice)?.label ?? kokoroVoice;
 }
 
 // An older tab must merge its edit into the latest choices, even when a

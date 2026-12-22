@@ -25,6 +25,7 @@ interface Playback {
   finish: (outcome: SpeechOutcome) => void;
   watch: (ms: number, timeout?: () => void) => void;
   cleanup?: (outcome: SpeechOutcome) => void;
+  offerDevice?: () => void;
 }
 
 let activePlayback: Playback | null = null;
@@ -41,6 +42,13 @@ export function usePlaybackFinish() {
   return useSyncExternalStore(subscribeSpeaking, () => activePlayback?.finish);
 }
 
+// Only the currently pending message can offer a one-time voice change.
+// A retained button handler still has to pass the request identity check.
+export const getDeviceOffer = () => activePlayback?.offerDevice;
+export function useDeviceOffer() {
+  return useSyncExternalStore(subscribeSpeaking, getDeviceOffer);
+}
+
 export function useSpeechActive() {
   return useSyncExternalStore(subscribeSpeaking, isSpeaking);
 }
@@ -50,7 +58,7 @@ export function cancelSpeech(): void {
 }
 
 const START_TIMEOUT_MS = 8000;
-const AI_START_MS = 1500;
+const DEVICE_OFFER_MS = 1500;
 function beginPlayback(): Playback {
   cancelSpeech();
   let timer: ReturnType<typeof setTimeout>;
@@ -80,8 +88,8 @@ function beginPlayback(): Playback {
 let worker: Worker | null = null;
 let speakBatch = 0;
 interface Synthesis {
-  deadline?: number;
-  handoff?: (reason: 'delay' | 'error') => void;
+  withdrawOffer: () => void;
+  handoff?: (reason: 'manual' | 'error') => void;
   id: string;
   playback: Playback;
   send: () => void;
@@ -346,24 +354,19 @@ async function warmAudioContext(ctx: AudioContext): Promise<void> {
 // Keep ownership through resume and warm-up. Handoff retains the same
 // playback (and Stop button) but invalidates every AI continuation.
 async function playPcm(request: Synthesis, pcm: ArrayBuffer, sampleRate: number, volume: number, pitch: number) {
-  const { playback, deadline } = request;
+  const { playback } = request;
   const current = () => pendingSynthesis === request && activePlayback === playback;
   const fail = () => {
     if (!current()) return;
     if (request.handoff) workerFailed('Voice audio unavailable');
     else playback.finish('failed');
   };
-  if (!deadline) playback.watch(START_TIMEOUT_MS);
+  playback.watch(START_TIMEOUT_MS, fail);
   try {
     if (!(pcm instanceof ArrayBuffer) || !pcm.byteLength || !Number.isFinite(sampleRate) || sampleRate <= 0) return fail();
     const samples = new Float32Array(pcm);
-    let first = 0;
-    if (deadline) {
-      if (!samples.every(Number.isFinite)) return fail();
-      first = samples.findIndex(value => Math.abs(value) > 0.0001);
-      if (first < 0) return fail();
-      if (performance.now() >= deadline) return request.handoff?.('delay');
-    }
+    if (request.handoff && (!samples.every(Number.isFinite) ||
+        !samples.some(value => Math.abs(value) > 0.0001))) return fail();
     const ctx = getAudioContext();
     if (ctx.state !== 'running') await ctx.resume();
     if (!current()) return;
@@ -392,16 +395,14 @@ async function playPcm(request: Synthesis, pcm: ArrayBuffer, sampleRate: number,
     if (speed !== 1) source.detune.value = Math.log2(speed) * 1200;
     source.connect(gain);
     gain.connect(ctx.destination);
-    if (deadline && performance.now() + 1000 * first / sampleRate / speed >= deadline) {
-      return request.handoff?.('delay');
-    }
     // After start succeeds, an interruption can only fail this request.
     // It must never repeat potentially audible words on another engine.
     source.onended = () => playback.finish('completed');
     source.start(0);
     pendingSynthesis = null;
+    request.withdrawOffer();
     playback.watch(5000 + 1000 * buffer.duration / Math.min(speed, 1));
-    if (deadline && useTTSStore.getState().fallbackReason) useTTSStore.setState({ fallbackReason: null });
+    if (request.handoff && useTTSStore.getState().fallbackReason) useTTSStore.setState({ fallbackReason: null });
   } catch {
     fail();
   }
@@ -499,11 +500,18 @@ export function speak(text: string, overrides?: SpeechOptions): Promise<SpeechOu
 
     const processed = useBoardStore.getState().getPronunciation(text, voice);
     const id = String(++speakBatch);
-    const deadline = canHandoff ? started + AI_START_MS : undefined;
+    let offerTimer: ReturnType<typeof setTimeout> | undefined;
     let sent = false;
     let received = false;
     const request: Synthesis = {
-      id, playback, deadline,
+      id, playback,
+      withdrawOffer() {
+        clearTimeout(offerTimer);
+        if (playback.offerDevice) {
+          playback.offerDevice = undefined;
+          speakingListeners.forEach(listener => listener());
+        }
+      },
       handoff: canHandoff ? reason => {
         if (activePlayback !== playback || pendingSynthesis !== request) return;
         pendingSynthesis = null;
@@ -512,15 +520,17 @@ export function speak(text: string, overrides?: SpeechOptions): Promise<SpeechOu
         playback.watch(START_TIMEOUT_MS);
         try {
           overrides.onHandoff?.();
-          useTTSStore.setState({ fallbackReason: reason });
+          useTTSStore.setState({ fallbackReason: reason === 'error' ? 'error' : null });
           startWebSpeech(playback, deviceText, undefined, rate, pitch, volume, lang);
         } catch { playback.finish('failed'); }
       } : undefined,
       send: () => {
         if (sent || pendingSynthesis !== request) return;
         sent = true;
-        if (deadline && performance.now() >= deadline) return request.handoff?.('delay');
-        if (!deadline) playback.watch(20000 + 150 * processed.length);
+        // A nonresponsive worker is a failure. Ordinary slow synthesis
+        // keeps the selected voice and leaves the choice on the board.
+        playback.watch(20000 + 150 * processed.length, canHandoff
+          ? () => workerFailed('Speech synthesis timed out') : undefined);
         try {
           getWorker().postMessage({ type: 'SPEAK', text: processed, voice, speed: rate, id, batch: speakBatch });
         } catch {
@@ -536,8 +546,18 @@ export function speak(text: string, overrides?: SpeechOptions): Promise<SpeechOu
     pendingSynthesis = request;
     playback.cleanup = () => {
       if (pendingSynthesis === request) pendingSynthesis = null;
+      request.withdrawOffer();
     };
-    if (deadline) playback.watch(Math.max(0, Math.ceil(deadline - performance.now())), () => request.handoff?.('delay'));
+    if (canHandoff) {
+      // The offer spans model loading, rendering and audio startup. It is
+      // independent of the watchdogs for stalled or failed operations.
+      playback.watch(90000, () => workerFailed('Model loading timed out'));
+      offerTimer = setTimeout(() => {
+        if (activePlayback !== playback || pendingSynthesis !== request) return;
+        playback.offerDevice = () => request.handoff?.('manual');
+        speakingListeners.forEach(listener => listener());
+      }, Math.max(0, Math.ceil(started + DEVICE_OFFER_MS - performance.now())));
+    }
     if (selected && state.kokoroStatus === 'error') {
       if (request.handoff) request.handoff('error');
       else playback.finish('failed');

@@ -58,7 +58,8 @@ async function playMessage(message: MessagePlayback, retrying = false) {
     useSpeechFeedback.setState({
       failed: outcome === 'failed' ? { ...message, retryDevice: handedOff } : null,
       retrying: false,
-      usingDevice: handedOff && outcome === 'completed',
+      // The idle bar names the voice for the next message.
+      usingDevice: false,
     });
   }
   return outcome;

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useTTSStore, CHILD_VOICE_PRESETS, type KokoroVoice } from '../../store/ttsStore';
+import { useTTSStore, selectedVoiceName, CHILD_VOICE_PRESETS, type KokoroVoice } from '../../store/ttsStore';
 import { isAndroidApp } from '../../utils/androidSpeech';
 import { BoardIcon } from '../BoardIcon';
 import { AMERICAN_FEMALE, AMERICAN_MALE, BRITISH_FEMALE, BRITISH_MALE, type VoiceTile } from '../../utils/kokoroVoices';
@@ -73,6 +73,7 @@ export function VoiceSelector() {
     speechVolume, setSpeechVolume,
   } = useTTSStore();
 
+  const voiceName = useTTSStore(selectedVoiceName);
   const { speak, cancel, isSpeaking } = useTTS();
 
   const { t, i18n } = useTranslation();
@@ -209,12 +210,11 @@ export function VoiceSelector() {
       <section className="settings-section">
         <h2 id="section-voice" tabIndex={-1} className="settings-section-title">{t('settings.voice')}</h2>
         <p className="voice-current">
-          {modelSelected ? t('settings.aiVoices') + ' · ' + (CHILD_VOICE_PRESETS.find(p => p.id === activeChildPreset)?.label ??
-            [...AMERICAN_FEMALE, ...AMERICAN_MALE, ...BRITISH_FEMALE, ...BRITISH_MALE].find(v => v.id === kokoroVoice)?.label ?? kokoroVoice)
+          {modelSelected ? t('settings.aiVoices') + ' · ' + voiceName
             : t('voicePrompt.device')}
         </p>
         {selected && fallbackReason && (
-          <p className="voice-info">{t(fallbackReason === 'error' ? 'voicePrompt.fallbackError' : 'voicePrompt.fallbackDelay')}</p>
+          <p className="voice-info">{t('voicePrompt.fallbackError')}</p>
         )}
         {!modelSelected && (
           <MissingDeviceVoice key={'missing-' + i18n.language} voices={voices} onChoose={selectDeviceVoice} />

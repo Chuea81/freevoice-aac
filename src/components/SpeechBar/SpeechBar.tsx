@@ -6,8 +6,8 @@ import { useRef, useLayoutEffect, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useBoardStore } from '../../store/boardStore';
-import { usePlaybackFinish } from '../../hooks/useTTS';
-import { useTTSStore } from '../../store/ttsStore';
+import { useDeviceOffer, usePlaybackFinish } from '../../hooks/useTTS';
+import { selectedVoiceName, useTTSStore } from '../../store/ttsStore';
 import { dismissSpeechFailure, speakMessage, useSpeechFeedback } from '../../store/speechFeedbackStore';
 import { ShowMessageButton, SpeechFailureNotice } from './SpeechRecovery';
 import { HIGHLIGHT_COLORS, useHighlightStore } from '../../store/highlightStore';
@@ -57,9 +57,18 @@ export function SpeechBar({ onOpenSettings, onOpenSearch, onOpenProfile }: Props
   const [overflow, setOverflow] = useState({ before: false, after: false });
   const usingDevice = useSpeechFeedback(s => s.usingDevice);
   const aiSelected = useTTSStore(s => s.activeTier === 'kokoro');
+  const voiceName = useTTSStore(selectedVoiceName);
+  const deviceOnly = useTTSStore(s => s.kokoroStatus === 'error') || i18n.language.split(/[-_]/)[0] !== 'en';
+  const offerDevice = useDeviceOffer();
+  const takeOffer = useCallback(() => {
+    if (!offerDevice) return;
+    speakBtnRef.current?.focus({ preventScroll: true });
+    offerDevice();
+  }, [offerDevice]);
+  const offerProps = useTouchDelay(offerDevice && takeOffer, { bindToPress: true });
   const finishPlayback = usePlaybackFinish();
   const isSpeaking = !!finishPlayback;
-  const statusRef = useRef<HTMLSpanElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
 
   // A zoomed landscape board can scroll the start of the toolbar out of
   // view when Help gets keyboard focus. Reveal the reserved line and Stop
@@ -272,10 +281,18 @@ export function SpeechBar({ onOpenSettings, onOpenSearch, onOpenProfile }: Props
       </div>
 
       {aiSelected && (
-        <span ref={statusRef} className="speech-device-status" aria-live="off"
-          style={{ visibility: usingDevice ? 'visible' : 'hidden' }}>
-          {t('voicePrompt.usingDevice')}
-        </span>
+        <div ref={statusRef} className="speech-voice-row">
+          <button type="button" className="speech-device-now" {...offerProps}
+            disabled={!offerDevice} style={{ visibility: offerDevice ? 'visible' : 'hidden' }}>
+            <BoardIcon name="speak" />{t('voicePrompt.deviceNow')}
+          </button>
+          {!offerDevice && (
+            <span className={usingDevice ? 'speech-device-status' : 'speech-voice-name'} aria-live="off">
+              <BoardIcon name="speak" />
+              {usingDevice ? t('voicePrompt.usingDevice') : deviceOnly ? t('voicePrompt.device') : voiceName}
+            </span>
+          )}
+        </div>
       )}
       <div className="speech-bar-buttons">
         <button

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { cancelSpeech, isSpeaking, loadKokoro, speak, speakPreview } from '../src/hooks/useTTS.ts';
+import { cancelSpeech, getDeviceOffer, isSpeaking, loadKokoro, speak, speakPreview } from '../src/hooks/useTTS.ts';
 import { useTTSStore } from '../src/store/ttsStore.ts';
 import { retryFailedMessage, speakMessage, useSpeechFeedback } from '../src/store/speechFeedbackStore.ts';
 
@@ -76,32 +76,30 @@ afterEach(() => {
   delete globalThis.window;
 });
 
-for (const ms of [1499, 1500, 1501]) {
-  test('Android commits only one engine at ' + ms + ' ms even before the timer callback runs', async t => {
+for (const ms of [1499, 1500, 1501, 2900]) {
+  test('a chosen voice ready at ' + ms + ' ms speaks once unless the user switched', async t => {
     const result = speakMessage('Please wait', undefined, undefined, 'en_GB');
     clock = ms;
+    t.mock.timers.tick(ms);
+    const offer = getDeviceOffer();
+    assert.equal(!!offer, ms >= 1500);
+    assert.equal(native.length, 0);
     worker.pcm();
     await flush();
-    t.mock.timers.tick(1600);
-    if (ms < 1500) {
-      assert.equal(output.length, 1);
-      output[0].onended();
-      assert.equal(native.length, 0);
-    } else {
-      assert.equal(output.length, 0);
-      assert.deepEqual(native.map(({ id, ...v }) => v), [{
-        text: 'Please wait', language: 'en-US', voiceURI: 'en:1', rate: 0.8, pitch: 1.2, volume: 0.7,
-      }]);
-    }
+    assert.equal(getDeviceOffer(), undefined);
+    offer?.();
+    assert.equal(output.length, 1);
+    output[0].onended();
     assert.equal(await result, 'completed');
+    assert.equal(native.length, 0);
     assert.equal(state().activeTier, 'kokoro');
     assert.equal(state().kokoroVoice, 'af_bella');
-    assert.equal(feedback().usingDevice, ms >= 1500);
+    assert.equal(feedback().usingDevice, false);
     assert.equal(feedback().failed, null);
   });
 }
 
-test('loading, progress and dispatch share the original deadline and late AI never repeats a message', async t => {
+test('one manual switch spans loading and dispatch without changing the next voice', async t => {
   useTTSStore.setState({ kokoroStatus: 'idle' });
   const result = speakMessage('Water');
   t.mock.timers.tick(1400);
@@ -109,33 +107,90 @@ test('loading, progress and dispatch share the original deadline and late AI nev
   worker.emit('LOAD_PROGRESS', { progress: 70 });
   worker.emit('LOAD_COMPLETE');
   t.mock.timers.tick(99);
-  assert.equal(native.length, 0);
+  assert.equal(getDeviceOffer(), undefined);
   t.mock.timers.tick(1);
+  assert.equal(native.length, 0);
+  const take = getDeviceOffer();
+  take();
+  take();
+  assert.equal(getDeviceOffer(), undefined);
   assert.equal(await result, 'completed');
   worker.pcm();
   await flush();
   assert.deepEqual(commands, ['LOAD', 'SPEAK']);
   assert.equal(output.length, 0);
-  assert.equal(native.length, 1);
-  assert.equal(state().fallbackReason, 'delay');
+  assert.deepEqual(native.map(({ id, ...v }) => v), [{
+    text: 'Water', language: 'en-US', voiceURI: 'en:1', rate: 0.8, pitch: 1.2, volume: 0.7,
+  }]);
+  assert.equal(state().fallbackReason, null);
+  assert.equal(feedback().usingDevice, false);
   const next = speakMessage('Again');
+  take();
   worker.pcm();
   await flush();
   output[0].onended();
   assert.equal(await next, 'completed');
-  assert.equal(state().fallbackReason, null);
+  assert.equal(native.length, 1);
   assert.equal(feedback().usingDevice, false);
 });
 
-test('silent leading frames that would pass the deadline use the device instead', async () => {
+test('silence at the start of a buffer cannot change the voice', async t => {
   const result = speakMessage('Wait');
   const pcm = new Float32Array(2401);
   pcm[2400] = 0.8;
   clock = 1400;
+  t.mock.timers.tick(1400);
   worker.pcm(pcm.buffer);
+  await flush();
+  t.mock.timers.tick(1500);
+  assert.equal(getDeviceOffer(), undefined);
+  output[0].onended();
   assert.equal(await result, 'completed');
-  assert.equal(native.length, 1);
-  assert.equal(output.length, 0);
+  assert.equal(native.length, 0);
+});
+
+test('Stop or a replacement message invalidates an offer even while it is held', async t => {
+  const first = speakMessage('Help');
+  t.mock.timers.tick(1500);
+  const stopped = getDeviceOffer();
+  cancelSpeech();
+  stopped();
+  assert.equal(await first, 'cancelled');
+  const second = speakMessage('Next');
+  t.mock.timers.tick(1500);
+  const replaced = getDeviceOffer();
+  const final = speakMessage('Last');
+  replaced();
+  assert.equal(await second, 'cancelled');
+  assert.equal(getDeviceOffer(), undefined);
+  worker.pcm();
+  await flush();
+  output[0].onended();
+  assert.equal(await final, 'completed');
+  assert.equal(native.length, 0);
+});
+
+test('a real error after the offer hands off once, and a stale tap cannot repeat it', async t => {
+  const result = speakMessage('Wait for me');
+  t.mock.timers.tick(2000);
+  const take = getDeviceOffer();
+  worker.emit('SPEAK_ERROR');
+  take();
+  assert.equal(await result, 'completed');
+  assert.deepEqual(native.map(v => v.text), ['Wait for me']);
+  assert.equal(getDeviceOffer(), undefined);
+  assert.equal(state().fallbackReason, 'error');
+});
+
+test('a stalled worker still times out, without losing the original message', async t => {
+  const result = speakMessage('That hurts');
+  t.mock.timers.tick(12000);
+  assert.equal(typeof getDeviceOffer(), 'function');
+  assert.equal(native.length, 0);
+  t.mock.timers.tick(12000);
+  assert.equal(await result, 'completed');
+  assert.equal(state().kokoroStatus, 'error');
+  assert.deepEqual(native.map(v => v.text), ['That hurts']);
 });
 
 for (const problem of ['empty', 'silent', 'invalid', 'synthesis', 'crash', 'load', 'start']) {
@@ -181,6 +236,7 @@ test('Stop during loading, synthesis and device speech prevents late starts and 
   pendingDevice = new Promise((_, fail) => { reject = fail; });
   t.mock.timers.tick(1500);
   assert.equal(isSpeaking(), true);
+  getDeviceOffer()();
   assert.equal(feedback().usingDevice, true);
   cancelSpeech();
   reject(new Error('late rejection'));
@@ -213,6 +269,7 @@ test('late warm-up cannot start PCM after handoff, and Stop during resume preven
   audio.state = 'suspended';
   worker.pcm();
   t.mock.timers.tick(1500);
+  getDeviceOffer()();
   audio.state = 'running';
   audio.wake();
   assert.equal(await third, 'completed');
@@ -244,6 +301,7 @@ test('device failure preserves the exact text and retries the device directly', 
   deviceFailure = true;
   const result = speakMessage('Call Nora');
   t.mock.timers.tick(1500);
+  getDeviceOffer()();
   assert.equal(await result, 'failed');
   assert.equal(feedback().failed.text, 'Call Nora');
   assert.equal(feedback().usingDevice, false);
@@ -257,10 +315,12 @@ test('device failure preserves the exact text and retries the device directly', 
 test('voice samples and auditory cues cannot switch engines, Spanish uses its own device choice', async t => {
   const preview = speak('Test', { voice: 'af_heart' });
   t.mock.timers.tick(1501);
+  assert.equal(getDeviceOffer(), undefined);
   assert.equal(native.length, 0);
   speakPreview('Help');
   assert.equal(await preview, 'cancelled');
   t.mock.timers.tick(1501);
+  assert.equal(getDeviceOffer(), undefined);
   assert.equal(native.length, 0);
   await speakMessage('Agua', undefined, undefined, 'es');
   assert.equal(native[0].voiceURI, 'es:2');

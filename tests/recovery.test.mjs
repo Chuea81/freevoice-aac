@@ -941,7 +941,7 @@ test('website voice installation needs consent, previews keep the selection and 
   assert.deepEqual(await commands(), ['LOAD']);
   await help.click();
   await page.evaluate(() => window.voiceWorker.onerror({ message: 'worker stopped' }));
-  await page.locator('.speech-device-status:visible').waitFor();
+  await page.locator('.speech-voice-name').filter({ hasText: 'Device voice' }).waitFor();
   assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
   assert.equal(await page.locator('.speech-failure').count(), 0);
   assert.deepEqual(await commands(), ['LOAD', 'SPEAK']);
@@ -957,8 +957,29 @@ test('website voice installation needs consent, previews keep the selection and 
   assert.deepEqual(await commands(), ['LOAD', 'SPEAK']);
   assert.equal(await page.evaluate(() => window.commands[0].cachedOnly), true);
   assert.equal(await page.evaluate(() => window.commands.at(-1).voice), 'af_bella');
+  const offer = page.getByRole('button', { name: 'Use device voice now', exact: true });
+  const stop = page.locator('#btn-speak');
+  const beforeOffer = await stop.boundingBox();
+  await offer.waitFor();
   assert.deepEqual(await spoken(page), []);
+  assert.deepEqual(await stop.boundingBox(), beforeOffer);
+  await page.evaluate(() => window.emit('AUDIO_READY', {
+    id: window.commands.at(-1).id, sampleRate: 24000, pcm: new Float32Array(2400).fill(0.12).buffer,
+  }));
+  await offer.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Speak sentence' }).waitFor();
+  assert.deepEqual(await spoken(page), []);
+  await page.evaluate(() => { window.speechMode = 'hold'; });
+  await help.click();
+  await offer.press('Enter');
   await page.locator('.speech-device-status:visible').waitFor();
+  await page.evaluate(() => {
+    window.utterances.at(-1).onend();
+    window.speechMode = 'complete';
+  });
+  await page.getByRole('button', { name: 'Speak sentence' }).waitFor();
+  assert.equal(await page.locator('.speech-voice-name').innerText(), 'Bella');
+  assert.equal(await page.locator('.speech-device-status').isVisible(), false);
   await page.evaluate(() => window.emit('AUDIO_READY', {
     id: window.commands.at(-1).id, sampleRate: 24000, pcm: new Float32Array([0.2, 0.4]).buffer,
   }));
@@ -2842,13 +2863,19 @@ async function androidModel(t, viewport = phone, isolated = true) {
   return page;
 }
 
-test('Android offline delay keeps Stop in place, drops late audio and preserves the selected model', async t => {
+test('Android lets the speaker choose once during offline loading and keeps Stop in place', async t => {
   const page = await androidModel(t);
   const stop = page.locator('#btn-speak');
   const help = page.locator('.quickfire-btn').first();
   await page.evaluate(() => { window.speechMode = 'hold'; });
   await help.tap();
   const before = await stop.boundingBox();
+  const offer = page.getByRole('button', { name: 'Use device voice now' });
+  await offer.waitFor();
+  assert.deepEqual(await stop.boundingBox(), before);
+  assert.deepEqual(await spoken(page), []);
+  assert.ok(await offer.evaluate(el => el.offsetHeight >= 44 && el.offsetWidth >= 44));
+  await offer.tap();
   await page.locator('.speech-device-status:visible').waitFor();
   assert.deepEqual(await stop.boundingBox(), before);
   assert.equal(await stop.getAttribute('aria-label'), 'Stop speaking');
@@ -2859,10 +2886,10 @@ test('Android offline delay keeps Stop in place, drops late audio and preserves 
   assert.equal(await page.locator('.speech-device-status').isVisible(), false);
   assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
   await page.locator('#btn-settings').tap();
-  await page.getByText(/Your AI voice took too long/).waitFor();
+  await page.getByText(/After 1.5 seconds, you can keep waiting/).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Select Heart voice' }).getAttribute('aria-pressed'), 'true');
   await page.getByRole('button', { name: /Español/ }).tap();
-  await page.getByText(/Tu voz de IA tardó demasiado/).waitFor();
+  await page.getByText(/Las voces de IA están disponibles en inglés/).waitFor();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-tts')).state.activeTier), 'kokoro');
 });
 
@@ -2903,7 +2930,7 @@ test('Android load failure and device failure keep the draft, retry only device 
 test('Android without model isolation preserves the installed choice and speaks once on the first tap', async t => {
   const page = await androidModel(t, phone, false);
   await page.locator('.quickfire-btn').first().tap();
-  await page.locator('.speech-device-status:visible').waitFor();
+  await page.locator('.speech-voice-name').filter({ hasText: 'Device voice' }).waitFor();
   assert.deepEqual(await spoken(page), [['I need help', 'en-US']]);
   assert.deepEqual(await page.evaluate(() => window.commands), []);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('freevoice-tts')).state.activeTier), 'kokoro');
@@ -2919,6 +2946,7 @@ test('device guide offers vendor links and a keyboard-accessible unclipped new-i
     ['support.apple.com', 'support.apple.com', 'support.apple.com', 'support.google.com', 'www.samsung.com']);
   assert.match(await page.locator('#voices').textContent(), /Download Free Voices/);
   assert.match(await page.locator('#voices').textContent(), /1.5 seconds/);
+  assert.match(await page.locator('#voices').textContent(), /Use device voice now/);
   assert.doesNotMatch(await page.locator('body').textContent(), /aren’t available on the website/);
   assert.match(await page.locator('#backup').textContent(), /Export JSON/);
   assert.match(await page.locator('#backup').textContent(), /Replace all/);
@@ -2940,7 +2968,7 @@ test('device guide offers vendor links and a keyboard-accessible unclipped new-i
   assert.ok(await page.locator('.device-guide').evaluateAll(rows => rows.every(e => e.scrollWidth <= e.clientWidth)));
 });
 
-test('Android zoomed landscape keeps Stop and the device notice visible when Help has focus', async t => {
+test('Android zoomed landscape keeps Stop and the offer reachable without stealing focus', async t => {
   const page = await androidModel(t, { width: 422, height: 195 });
   await page.evaluate(() => { window.speechMode = 'hold'; });
   const help = page.locator('.quickfire-btn').first();
@@ -2949,6 +2977,18 @@ test('Android zoomed landscape keeps Stop and the device notice visible when Hel
   const stop = page.locator('#btn-speak');
   await page.getByRole('button', { name: 'Stop speaking' }).waitFor();
   const before = await stop.boundingBox();
+  const offer = page.getByRole('button', { name: 'Use device voice now' });
+  await offer.waitFor();
+  assert.deepEqual(await stop.boundingBox(), before);
+  assert.deepEqual(await spoken(page), []);
+  assert.ok(await offer.evaluate(el => el.offsetHeight >= 44 && el.offsetWidth >= 44));
+  assert.ok(await help.evaluate(el => el === document.activeElement));
+  assert.ok(await offer.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= document.querySelector('#tab-bar').getBoundingClientRect().top &&
+      el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }));
+  await offer.tap();
   await page.locator('.speech-device-status:visible').waitFor();
   assert.deepEqual(await stop.boundingBox(), before);
   const bottom = (await page.locator('#tab-bar').boundingBox()).y;
@@ -2956,7 +2996,20 @@ test('Android zoomed landscape keeps Stop and the device notice visible when Hel
     const box = await control.boundingBox();
     assert.ok(box.y >= 0 && box.y + box.height <= bottom, JSON.stringify(box));
   }
-  assert.ok(await help.evaluate(el => el === document.activeElement));
+  assert.ok(await stop.evaluate(el => el === document.activeElement));
   await stop.tap();
   assert.equal(await page.locator('.speech-device-status').isVisible(), false);
+});
+
+test('Stop dismisses a slow voice offer and prevents late speech or a device request', async t => {
+  const page = await androidModel(t);
+  const offer = page.getByRole('button', { name: 'Use device voice now' });
+  await page.locator('.quickfire-btn').first().tap();
+  await offer.waitFor();
+  await page.locator('#btn-speak').tap();
+  await offer.waitFor({ state: 'hidden' });
+  await page.evaluate(() => window.model.emit('LOAD_COMPLETE'));
+  assert.deepEqual(await page.evaluate(() => window.commands), ['LOAD']);
+  assert.deepEqual(await spoken(page), []);
+  assert.equal(await page.locator('.speech-failure').count(), 0);
 });

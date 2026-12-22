@@ -4501,14 +4501,32 @@ body {
 }
 .picture-trial button[aria-disabled="true"] { opacity: .65; cursor: progress; }
 
-/* Reserve the line for Android AI requests so Stop stays under the finger. */
-.speech-device-status {
+/* A stable row keeps Stop and every board tile under the same finger
+   whether the voice is preparing, speaking or handing off. */
+.speech-voice-row {
   grid-column: 1 / -1;
   grid-row: 2;
+  display: grid;
+  place-items: center;
   color: #204a29;
   font: 700 0.875rem/1.25 var(--font-body);
   text-align: center;
   overflow-wrap: anywhere;
 }
-[data-ocean] .speech-device-status { color: #fff; }
-#speech-bar:has(.highlight-palette-popover) .speech-device-status { grid-row: 3; }
+.speech-voice-row > * { grid-area: 1 / 1; }
+.speech-device-now {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; max-width: 100%; padding: 6px 16px; border-radius: 12px;
+  border: 1px solid currentColor; cursor: pointer;
+  background: #165438; color: white; font: inherit; font-weight: 800;
+}
+.speech-device-now .board-icon { flex: none; }
+.speech-voice-name, .speech-device-status {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 15px; font-weight: 800;
+}
+.speech-voice-row span .board-icon { width: 19px; height: 19px; }
+[data-ocean] .speech-voice-row span .board-icon { color: #73e3c1; }
+[data-ocean] .speech-voice-row { color: #fff; }
+[data-ocean] .speech-device-now { background: #73e3c1; color: #102d42; border-color: transparent; }
+#speech-bar:has(.highlight-palette-popover) .speech-voice-row { grid-row: 3; }

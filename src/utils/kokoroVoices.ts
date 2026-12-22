@@ -45,6 +45,7 @@ export const BRITISH_MALE: VoiceTile[] = [
   { id: 'bm_lewis',  label: 'Lewis',  description: 'Deep' },
 ];
 
-export const ENGLISH_VOICE_IDS = [
+export const ENGLISH_VOICES = [
   ...AMERICAN_FEMALE, ...AMERICAN_MALE, ...BRITISH_FEMALE, ...BRITISH_MALE,
-].map(tile => tile.id);
+];
+export const ENGLISH_VOICE_IDS = ENGLISH_VOICES.map(tile => tile.id);
