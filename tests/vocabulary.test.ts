@@ -15,7 +15,7 @@ test('all published Spanish pilot boards are covered by stable IDs and retain th
   const boards = ['home', 'quickfires', 'corewords', 'repairs', 'feelings', 'food', 'drinks',
     'social', 'body', 'hygiene', 'medical', 'body_parts', 'body_health'];
   const pilot = catalog.filter(row => boards.includes(row.boardId));
-  assert.equal(pilot.length, 285);
+  assert.equal(pilot.length, 286);
   assert.deepEqual(new Set(Object.keys(spanishVocabulary).map(n => 'default-' + n)), new Set(pilot.map(s => s.id)));
   for (const original of catalog) {
     const localized = displaySymbol(original, 'es-MX');
@@ -117,7 +117,7 @@ test('picture trial uses only 24 exact catalog slots, preserving personal choice
 
 test('each tracked slot keeps its own picture ID through language, order and historical aliases', () => {
   const ids = new Set(Object.keys(spanishVocabulary).map(n => 'default-' + n));
-  assert.equal(ids.size, 285);
+  assert.equal(ids.size, 286);
   const education = catalog.filter(s => educationBoards.has(s.boardId));
   assert.equal(education.length, 340);
   const meals = catalog.filter(s => foodBoards.has(s.boardId));
@@ -135,7 +135,7 @@ test('each tracked slot keeps its own picture ID through language, order and his
       assert.equal(displaySymbol(alias, language).pictureId, expected);
     }
   }
-  assert.equal(ids.size, 883);
+  assert.equal(ids.size, 884);
   assert.equal(draftPicture({ pictureId: 'default-19', pilot: 'stop' }), 'help');
   assert.equal(draftPicture({ pictureId: 'default-54', pilot: 'help' }), undefined);
   assert.equal(draftPicture({ pilot: 'wait' }), 'wait');
@@ -168,4 +168,26 @@ test('food search accepts accent, separator and ampersand variants without chang
   assert.deepEqual(rankedMatches([mine], '---', 'en'), []);
   assert.deepEqual(rankedMatches([mine], 'recipe', 'en'), [mine]);
   assert.deepEqual(rankedMatches(catalog, 'mac & cheese', 'en').map(r => r.id), ['default-179', 'default-222']);
+});
+
+test('Colors & Shapes opens from either half of the name without changing word matches', () => {
+  const link = symbol(1222);
+  assert.equal(link.targetBoardId, 'colors');
+  assert.equal(link.isCategory, true);
+  assert.equal(boardLabel('colors', 'Colors & Shapes', 'es-MX'), 'Colores y formas');
+  for (const language of ['en', 'es-MX']) {
+    for (const query of ['colors', 'colour', 'COLOURS', 'shapes', 'shape', 'colors & shapes',
+        'colors and shapes', 'Colours and Shapes', 'colores', 'formas', 'Colores y formas']) {
+      assert.equal(rankedMatches(catalog, query, language)[0]?.id, link.id, query);
+      assert.equal(matchesWord({ ...link, hidden: true }, query, language), false);
+    }
+    const color = rankedMatches(catalog, 'color', language);
+    assert.ok(color.some(s => s.id === link.id));
+    assert.ok(color.some(s => s.phrase === 'I want to color'));
+    for (const n of [998, 1002, 1009, 1011]) {
+      assert.equal(rankedMatches(catalog, symbol(n).label, language)[0]?.id, symbol(n).id);
+    }
+  }
+  assert.equal(matchesWord({ ...link, label: 'My palette' }, 'colours', 'en'), false);
+  assert.equal(matchesWord({ ...link, targetBoardId: 'board-copy' }, 'colours', 'en'), false);
 });

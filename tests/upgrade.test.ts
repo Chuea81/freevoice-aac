@@ -247,3 +247,25 @@ test('only the eight untouched legacy meal phrases are corrected without changin
   assert.equal(applyOverride(chopsticks).phrase, 'Chopsticks, please');
   assert.deepEqual(await db.symbols.get(chopsticks.id), chopsticks);
 });
+
+test('the live catalog upgrades with one Colors & Shapes link after personal Home tiles', async () => {
+  const previous = getDefaultSymbols().filter(s => s.id !== 'default-1222');
+  const personal = { ...relative, boardId: 'home', order: 30, emptyBefore: [75] };
+  const blue = previous.find(s => s.id === 'default-1002')!;
+  blue.hidden = true;
+  const override = { id: 'default-998', label: 'My red', audioBlob: recording };
+  await db.boards.bulkAdd(getDefaultBoards());
+  await db.symbols.bulkAdd([...previous, personal]);
+  await db.symbolOverrides.put(override);
+  await db.settings.bulkPut([{ key: 'dataVersion', value: '100' }, { key: 'catalogRevision', value: '1' }]);
+  await Promise.all([seedIfNeeded(), seedIfNeeded()]);
+  const home = await db.symbols.where('boardId').equals('home').sortBy('order');
+  assert.deepEqual(home.slice(0, -1), [...previous.filter(s => s.boardId === 'home'), personal]);
+  assert.equal(home.at(-1)?.order, 31);
+  assert.equal(home.at(-1)?.targetBoardId, 'colors');
+  assert.deepEqual(await db.symbols.get(blue.id), blue);
+  assert.deepEqual(await db.symbolOverrides.get(override.id), override);
+  assert.equal(await db.symbols.count(), catalog.length + 1);
+  assert.equal((await db.settings.get('dataVersion'))?.value, '100');
+  assert.equal((await db.settings.get('catalogRevision'))?.value, '2');
+});

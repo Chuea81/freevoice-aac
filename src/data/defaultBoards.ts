@@ -83,6 +83,7 @@ const BOARD_DEFS: BoardDef[] = [
       { emoji: '➕', label: 'More', phrase: 'More please', wordType: 'social', id: 21 },
       { emoji: '🤚', label: 'Hi', phrase: 'Hi!', wordType: 'social', id: 22 },
       { emoji: '✋', label: 'Wait', phrase: 'Wait', wordType: 'social', id: 23 },
+      { emoji: '🌈', label: 'Colors & Shapes', category: 'colors', id: 1222 },
     ],
   },
 
@@ -1785,7 +1786,7 @@ export function getDefaultSymbols(): Symbol[] {
 
 // ── Symbol count validation (expansion sprint) ──
 // Total symbols across all boards:
-// home(24) + quickfires(12) + corewords(50) + repairs(12) + feelings(24) +
+// home(25) + quickfires(12) + corewords(50) + repairs(12) + feelings(24) +
 // food(14) + drinks(11) + snacks(14) + fruits(14) + vegetables(12) + desserts(12) +
 // food_american(25) + food_latin(33) + food_soul(21) + food_eastasian(31) +
 // food_southasian(25) + food_middleeast(18) + food_african(14) + food_caribbean(11) + food_european(15) +

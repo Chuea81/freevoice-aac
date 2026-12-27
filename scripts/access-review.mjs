@@ -8,7 +8,7 @@ import { spanishVocabulary } from '../src/data/spanishVocabulary.ts';
 
 const originals = new Map(getDefaultSymbols().map(s => [s.id, s]));
 const pilot = Object.keys(spanishVocabulary).map(id => originals.get('default-' + id));
-assert.equal(pilot.length, 285);
+assert.equal(pilot.length, 286);
 assert.equal(new Set(pilot.map(s => s.boardId)).size, 13);
 assert.equal(Object.keys(healthPictures).length, 13);
 

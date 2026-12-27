@@ -112,7 +112,8 @@ export const db = new FreeVoiceDB();
 const PINNED_CATALOG_VERSION = 100;
 // The released v100 client clears all boards if this legacy marker changes.
 // Leave it at 100 so a cached copy can safely reopen the upgraded profile.
-const CATALOG_REVISION = 1;
+// Revision 2 appends the Colors & Shapes link after existing Home tiles.
+const CATALOG_REVISION = 2;
 
 function conceptKey(symbol: Symbol): string {
   return JSON.stringify([symbol.boardId, symbol.label.toLowerCase(), symbol.targetBoardId ?? '']);

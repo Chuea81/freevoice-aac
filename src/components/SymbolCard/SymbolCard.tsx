@@ -327,7 +327,9 @@ export function SymbolCard({
 
       {labelPosition === 'above' && labelEl}
 
+      {/* The grid handles its own bundled images, including the emoji fallback on error. */}
       <PilotImage picture={display.pilot}
+        pictureId={hasImage || display.picture || display.catalogArt ? undefined : display.pictureId}
         className={display.picture || hasImage ? 'pilot-grid window-size' : 'pilot-grid symbol-emoji'}>
         {display.picture ? (
           <img className="health-picture" src={`${import.meta.env.BASE_URL}symbols/health/${display.picture}.svg`} alt="" />

@@ -40,13 +40,13 @@ test('the private picture comparison works offline in both languages with keyboa
   await dismiss();
   assert.ok(await tile(137).evaluate(el => document.activeElement === el));
   await page.locator('#reset').tap();
-  for (const [view, total] of Object.entries({ next: 261, matches: 52, reuse: 36, all: 285 })) {
+  for (const [view, total] of Object.entries({ next: 262, matches: 52, reuse: 36, all: 286 })) {
     await page.locator('[data-view=' + view + ']').tap();
     assert.equal(await count(), total);
   }
   await page.evaluate(() => Promise.all(Array.from(document.images, img => img.decode())));
   await page.locator('#board').selectOption('home');
-  assert.ok(await count() < 285);
+  assert.ok(await count() < 286);
   await tile(0).tap();
   assert.match(await dialog.innerText(), /Abre/);
   assert.doesNotMatch(await dialog.innerText(), /Frase hablada/);

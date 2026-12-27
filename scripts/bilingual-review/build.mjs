@@ -17,7 +17,7 @@ const trial = 'public/symbols/' + packVersion + '/';
 
 export function buildReview() {
   const plans = worksheet(read(source), 'Catalog ID');
-  assert.equal(plans.size, 261);
+  assert.equal(plans.size, 262);
   const boards = Object.fromEntries(getDefaultBoards().map(b => [
     b.id, [b.name, boardLabel(b.id, b.name, 'es')],
   ]));
@@ -48,7 +48,7 @@ export function buildReview() {
     return { id, boardId, order, emoji, targetBoardId, current, pilot: en.pilot,
       text: [words(en), words(es)], proposed, matches, compare };
   });
-  assert.equal(rows.length, 285);
+  assert.equal(rows.length, 286);
   assert.equal(new Set(rows.map(r => r.boardId)).size, 13);
   assert.equal(rows.filter(r => !r.pilot && r.matches.length).length, 52);
   assert.equal(rows.filter(r => r.proposed).length, 36);

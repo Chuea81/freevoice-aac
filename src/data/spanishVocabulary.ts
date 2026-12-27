@@ -9,6 +9,7 @@ export const spanishVocabulary: Record<number, Translation> = {
   14: ['Sí'], 15: ['No'], 16: ['Por favor'], 17: ['Gracias'], 18: ['Duele', 'Me duele'],
   19: ['Ayuda', 'Necesito ayuda'], 20: ['Para'], 21: ['Más', 'Más, por favor'],
   22: ['Hola', '¡Hola!'], 23: ['Espera'],
+  1222: ['Colores y formas'],
   24: ['Ayuda', 'Necesito ayuda'], 25: ['Espera'], 26: ['Mira', 'Mírame'],
   27: ['Terminé', 'Ya terminé'], 28: ['Más', 'Más, por favor'], 29: ['Para'],
   30: ['Descanso', 'Necesito un descanso'], 31: ['Por favor'], 32: ['Gracias'],

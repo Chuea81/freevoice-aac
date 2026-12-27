@@ -121,40 +121,49 @@ export function boardLabel(id: string, name: string, language: string) {
 }
 
 // Search only. Keep the family's spelling and the exact-match order intact.
-// Fold Latin accents for food names, without treating ñ as n.
-export function foodSearchText(value: string) {
+// Normalize separators and Latin accents without treating ñ as n.
+export function normalizedSearchText(value: string) {
   return value.toLowerCase().normalize('NFD').replace(/n\u0303/g, 'ñ')
     .replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ')
     .replace(/[-‐‑–\s]+/g, ' ').trim();
 }
 
-function matchRank(symbol: BoardSymbol, query: string, language: string, foodQuery: string) {
+// Give both halves of the compound board name an exact search match.
+// Keep ordinary words such as the Creative action “Coloring” in the results.
+const colorsAndShapes = new Set([
+  'color', 'colors', 'colour', 'colours', 'shape', 'shapes',
+  'colors and shapes', 'colours and shapes', 'colores', 'forma', 'formas', 'colores y formas',
+]);
+
+function matchRank(symbol: BoardSymbol, query: string, language: string, normalizedQuery: string) {
   if (symbol.hidden) return -1;
   const localized = displaySymbol(symbol, language);
   const label = localized.label.trim().toLowerCase();
   if (label === query) return 0;
+  if (symbol.targetBoardId === 'colors' && localized.pictureId === 'default-1222' &&
+      colorsAndShapes.has(normalizedQuery)) return 0;
   if (symbol.label.trim().toLowerCase() === query) return 1;
   const fields = [label, localized.phrase, localized.word, symbol.label, symbol.phrase, symbol.word];
   const board = localized.pictureId && originals.get(localized.pictureId)?.boardId;
-  const food = foodQuery && foodBoards.has(board || symbol.boardId);
-  if (food && foodSearchText(label) === foodQuery) return 2;
+  const food = normalizedQuery && foodBoards.has(board || symbol.boardId);
+  if (food && normalizedSearchText(label) === normalizedQuery) return 2;
   if (label.startsWith(query)) return 3;
-  if (food && foodSearchText(label).startsWith(foodQuery)) return 4;
+  if (food && normalizedSearchText(label).startsWith(normalizedQuery)) return 4;
   if (fields.some(value => value?.toLowerCase().includes(query))) return 5;
-  return food && fields.some(value => value && foodSearchText(value).includes(foodQuery)) ? 6 : -1;
+  return food && fields.some(value => value && normalizedSearchText(value).includes(normalizedQuery)) ? 6 : -1;
 }
 
 export function matchesWord(symbol: BoardSymbol, query: string, language: string) {
-  return matchRank(symbol, query.trim().toLowerCase(), language, foodSearchText(query)) >= 0;
+  return matchRank(symbol, query.trim().toLowerCase(), language, normalizedSearchText(query)) >= 0;
 }
 
 export function rankedMatches(symbols: BoardSymbol[], query: string, language: string) {
   const groups: BoardSymbol[][] = Array.from({ length: 7 }, () => []);
   const term = query.trim().toLowerCase();
-  const foodQuery = foodSearchText(term);
+  const normalizedQuery = normalizedSearchText(term);
   if (!term) return [];
   for (const symbol of symbols) {
-    const rank = matchRank(symbol, term, language, foodQuery);
+    const rank = matchRank(symbol, term, language, normalizedQuery);
     if (rank >= 0) groups[rank].push(symbol);
   }
   return groups.flat().slice(0, 50);

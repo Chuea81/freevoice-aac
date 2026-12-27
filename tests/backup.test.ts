@@ -253,8 +253,8 @@ test('shared and merged boards keep tracked picture IDs independent from row IDs
   await seedIfNeeded();
   const rows = await db.symbols.toArray();
   const tracked = rows.filter(s => displaySymbol(s, 'en').pictureId);
-  assert.equal(tracked.length, 883);
-  assert.equal(tracked.filter(s => displaySymbol(s, 'es').language === 'es').length, 285);
+  assert.equal(tracked.length, 884);
+  assert.equal(tracked.filter(s => displaySymbol(s, 'es').language === 'es').length, 286);
   const expected = new Map(tracked.map(s => [s.id, s]));
   const transfer = async (board: string) => {
     const link = await prepareBoardShare(board);
@@ -266,7 +266,7 @@ test('shared and merged boards keep tracked picture IDs independent from row IDs
   const saved = new File([downloads[0]], 'bilingual.json');
   for (const id of new Set(tracked.map(s => s.boardId))) await transfer(id);
   const shared = (await db.symbols.toArray()).filter(s => s.sharedPictureId);
-  assert.equal(shared.length, 883);
+  assert.equal(shared.length, tracked.length);
   assert.deepEqual(new Set(shared.map(s => s.sharedPictureId)), new Set(expected.keys()));
   for (const tile of shared) {
     assert.ok(tile.id.startsWith('user-'));
@@ -281,7 +281,7 @@ test('shared and merged boards keep tracked picture IDs independent from row IDs
   const merged = await mergeImport(saved);
   assert.equal(merged.success, true, merged.error);
   const copies = (await db.symbols.toArray()).filter(s => s.sharedPictureId);
-  assert.equal(copies.length, 1766);
+  assert.equal(copies.length, 2 * tracked.length);
   for (const tile of copies) {
     assert.equal(displaySymbol(tile, 'en').pictureId, tile.sharedPictureId);
     if (tile.isCategory) assert.ok(await db.boards.get(tile.targetBoardId!));

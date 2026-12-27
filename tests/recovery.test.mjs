@@ -3013,3 +3013,56 @@ test('Stop dismisses a slow voice offer and prevents late speech or a device req
   assert.deepEqual(await spoken(page), []);
   assert.equal(await page.locator('.speech-failure').count(), 0);
 });
+
+test('Colors & Shapes opens silently from Home and Search with the draft intact offline', async t => {
+  const { context, page } = await newDevice(t, { viewport: phone, hasTouch: true });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  const card = id => page.locator('.symbol-card[data-picture-id="default-' + id + '"]');
+  const message = () => page.locator('#speech-output').getAttribute('aria-label');
+  await card(14).tap();
+  const before = await message();
+  const speech = await spoken(page);
+  assert.equal(await card(1222).getAttribute('aria-label'), 'Colors & Shapes category');
+  await card(1222).tap();
+  await card(998).waitFor();
+  assert.equal(await page.locator('.symbol-card[data-picture-id]').count(), 18);
+  assert.equal(await message(), before);
+  assert.deepEqual(await spoken(page), speech);
+  await card(1002).tap();
+  assert.equal((await spoken(page)).at(-1)[0], 'Blue');
+  const withBlue = await message();
+  await page.locator('#tab-bar button').first().tap();
+  await card(1222).waitFor();
+  await page.locator('.search-trigger-btn').tap();
+  await page.locator('.search-input').fill('shapes');
+  const result = page.locator('.search-result-item[data-picture-id="default-1222"]');
+  await result.press('Enter');
+  await card(1011).waitFor();
+  assert.equal(await message(), withBlue);
+  assert.equal((await spoken(page)).length, speech.length + 1);
+  await card(1011).press('Enter');
+  assert.equal((await spoken(page)).at(-1)[0], 'Circle');
+});
+
+test('Pink, Square and Rectangle keep distinct shapes on the board, in Search and in the message', async t => {
+  const { page } = await newDevice(t, { viewport: phone, hasTouch: true });
+  await page.locator('.symbol-card[data-picture-id="default-1222"]').tap();
+  const tile = n => page.locator('.symbol-card[data-picture-id="default-' + n + '"]');
+  await tile(1004).locator('svg.pilot-grid circle').waitFor();
+  for (const [id, label] of [[1009, 'Square'], [1012, 'Rectangle']]) {
+    const face = tile(id).locator('svg.pilot-grid rect');
+    const box = await face.boundingBox();
+    assert.ok(box && box.width > 10);
+    if (label === 'Square') assert.ok(Math.abs(box.width - box.height) < 1);
+    else assert.ok(box.width > 1.5 * box.height);
+    await page.locator('.search-trigger-btn').tap();
+    await page.locator('.search-input').fill(label);
+    const match = page.locator('.search-result-item[data-picture-id="default-' + id + '"]');
+    await match.locator('svg.pilot-search rect').waitFor();
+    await match.tap();
+    await page.keyboard.press('Escape');
+    await page.locator('.speech-token[data-picture-id="default-' + id + '"] svg.token-image rect').waitFor();
+  }
+});
