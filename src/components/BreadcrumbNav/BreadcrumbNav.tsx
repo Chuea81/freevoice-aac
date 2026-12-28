@@ -7,6 +7,7 @@ import { boardLabel, displaySymbol } from '../../data/boardVocabulary';
 import { db } from '../../db';
 import { useEffect, useState } from 'react';
 import { useTouchDelay } from '../../hooks/useTouchDelay';
+import { changeSurface } from '../../store/conversation';
 
 interface CrumbButtonProps {
   label: string;
@@ -39,6 +40,7 @@ export function BreadcrumbNav() {
   const activeTab = useBoardStore((s) => s.activeTab);
   const navigateToCrumb = useBoardStore((s) => s.navigateToCrumb);
   const [rootLabel, setRootLabel] = useState('Home');
+  const openConversation = useTouchDelay(() => changeSurface(true));
 
   useEffect(() => {
     db.boards.get(activeTab).then((board) => {
@@ -68,6 +70,9 @@ export function BreadcrumbNav() {
         </span>
       ))}
       {mode !== 'original' && <span className="speech-mode-note">{t(`boardSpeech.${mode}`)}</span>}
+      {!navStack.length && <button type="button" className="open-conversation" {...openConversation}>
+        <BoardIcon name="chat" />{t('conversation.title')}
+      </button>}
     </nav>
   );
 }

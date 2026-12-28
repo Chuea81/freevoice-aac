@@ -175,7 +175,7 @@
 [data-ocean] #breadcrumb { background: #edf3f7; }
 [data-ocean] .crumb { color: #17374b; font-weight: 900; background: white; border-color: #9eafbd; }
 [data-ocean] .crumb.active { background: none; border-color: transparent; color: #0b6359; }
-[data-ocean] .crumb:only-child { font-size: 16px; color: #17374b; padding-inline-start: 0; gap: 8px; }
+[data-ocean] .crumb:is(:only-child,:has(+ .open-conversation)) { font-size: 16px; color: #17374b; padding-inline-start: 0; gap: 8px; }
 [data-ocean] .crumb .board-icon { width: 20px; height: 20px; color: #126859; }
 [data-ocean] .coreword-btn { border-radius: 10px; }
 [data-ocean] .cw-pronoun { color: #834812; }

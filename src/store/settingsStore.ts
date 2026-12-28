@@ -13,6 +13,8 @@ export const palettes = ['standard', 'sage', 'slate', 'lilac'] as const;
 export type Palette = typeof palettes[number];
 
 interface SettingsState {
+  startConversation: boolean;
+  setStartConversation: (on: boolean) => Promise<void>;
   boardSpeech: BoardSpeech;
   palette: Palette;
   setSpeechMode: (boardId: string, mode?: SpeechMode) => Promise<void>;
@@ -71,6 +73,11 @@ async function persist(key: string, value: string) {
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
+  startConversation: false,
+  setStartConversation: async on => {
+    await persist('startConversation', String(on));
+    set({ startConversation: on });
+  },
   boardSpeech: new Map(),
   palette: 'standard',
   setSpeechMode: async (boardId, mode) => {
@@ -182,6 +189,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({
       pilotEnabled: false, pilotBusy: requested, pilotError: false,
       loaded: true,
+      startConversation: map.get('startConversation') === 'true',
       boardSpeech: readBoardSpeech(map.get('boardSpeech')),
       palette: palettes.find(color => color === map.get('boardPalette')) ?? 'standard',
       showOceanNotice: map.get('onboardingDone') === 'true' && !map.has('boardTheme') &&

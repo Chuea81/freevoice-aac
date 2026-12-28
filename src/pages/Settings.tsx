@@ -322,6 +322,7 @@ export function Settings({ onBack, onOpenProfile }: { onBack: () => void; onOpen
             </button>
           </div>
           <BoardSpeechSetting />
+          <ConversationStart />
         </section>
 
         {/* ── COMMUNICATION MODE ── */}
@@ -651,4 +652,25 @@ export function Settings({ onBack, onOpenProfile }: { onBack: () => void; onOpen
       {showAbout && <About onClose={() => setShowAbout(false)} />}
     </div>
   );
+}
+
+function ConversationStart() {
+  const { t } = useTranslation();
+  const enabled = useSettingsStore(s => s.startConversation);
+  const setStart = useSettingsStore(s => s.setStartConversation);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return <>
+    <div className="settings-row">
+      <label htmlFor="start-conversation">{t('conversation.start')}</label>
+      <button id="start-conversation" className={`settings-toggle${enabled ? ' on' : ''}`} disabled={busy}
+        aria-pressed={enabled} onClick={async () => {
+          setBusy(true);
+          try { await setStart(!enabled); setFailed(false); }
+          catch { setFailed(true); }
+          finally { setBusy(false); }
+        }}>{t(enabled ? 'settings.on' : 'settings.off2')}</button>
+    </div>
+    {failed && <p role="alert">{t('boardSpeech.error')}</p>}
+  </>;
 }

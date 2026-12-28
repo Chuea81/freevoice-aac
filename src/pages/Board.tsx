@@ -18,6 +18,8 @@ import { UpdatePrompt } from '../components/UpdatePrompt/UpdatePrompt';
 import { useArasaac } from '../hooks/useArasaac';
 import { BoardLinkDialog } from '../components/modals/BoardLinkDialog';
 import { prepareBoardImport, type BoardLink } from '../utils/backup';
+import { Conversation } from './Conversation';
+import { useConversation, changeSurface } from '../store/conversation';
 
 // Session only. The same scroll containers serve every board. The requested
 // board changes before its rows arrive, so restore against the displayed rows.
@@ -61,9 +63,17 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
   const dismissOceanNotice = useSettingsStore(s => s.dismissOceanNotice);
   const loaded = useSettingsStore((s) => s.loaded);
   const [searchOpen, setSearchOpen] = useState(false);
+  const preferred = useSettingsStore(s => s.startConversation);
+  const chosen = useConversation(s => s.open);
+  const talking = chosen ?? preferred;
+  // Apply the startup preference only once. A later visit to Settings or
+  // an accepted service worker update must keep the surface in use.
+  useLayoutEffect(() => {
+    if (loaded && onboardingDone && chosen === undefined) useConversation.setState({ open: preferred });
+  }, [loaded, onboardingDone, chosen, preferred]);
 
   const displayedBoardId = useBoardStore(s => s.displayedBoardId);
-  useBoardScroll(loaded && isSeeded && onboardingDone ? displayedBoardId : null);
+  useBoardScroll(loaded && isSeeded && onboardingDone && !talking ? displayedBoardId : null);
 
   // useTTS handles iOS unlock internally via useEffect
   useTTS();
@@ -85,7 +95,7 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
       window.removeEventListener('blur', clearWordPreview);
       clearWordPreview();
     };
-  }, [currentBoardId, searchOpen]);
+  }, [currentBoardId, searchOpen, talking]);
 
   // Triple-tap detection for Parent Mode access
   const tapCount = useRef(0);
@@ -115,6 +125,7 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
       const fragment = new URLSearchParams(url.hash.slice(1));
       const encoded = fragment.get('board') ?? url.searchParams.get('board');
       if (encoded === null) return;
+      changeSurface(false);
       // Consume on inspection so cancellation, bad links and reloads never
       // repeat an import. Preserve unrelated query and fragment parameters.
       url.searchParams.delete('board');
@@ -144,6 +155,8 @@ export function Board({ onOpenParentMode, onOpenProfile }: Props) {
   if (!onboardingDone) {
     return <OnboardingWizard />;
   }
+
+  if (talking) return <Conversation onSettings={onOpenParentMode} />;
 
   return (
     <>

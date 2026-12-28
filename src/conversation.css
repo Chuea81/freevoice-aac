@@ -1,0 +1,198 @@
+.welcome .welcome-conversation {
+  min-height: 60px; margin-top: 16px; font-size: 20px;
+  background: white; color: #123d44; border: 2px solid #98bdb7;
+}
+.welcome .welcome-setup { margin-top: 12px; }
+@media (max-height: 490px) and (min-width: 560px), (max-height: 320px) {
+  .welcome .welcome-conversation { grid-area: 2 / 2; min-height: 46px; margin: 0; padding: 6px; font-size: 17px; }
+  #root .welcome .welcome-setup { grid-area: 3 / 2; min-height: 44px; margin: 0; padding: 6px; }
+}
+.open-conversation {
+  display: flex; align-items: center; gap: 6px; margin-inline-start: auto;
+  font: 800 14px var(--font-body); padding: 4px 12px; min-height: 44px; flex: none;
+  border-radius: 12px; color: #12574f; background: #fff; border: 1px solid #a0bdbd;
+}
+.open-conversation .board-icon { width: 19px; }
+.conversation {
+  --ink: #152f3d; --muted: #526773; --outline-talk: var(--soft-line, #cddbdc);
+  --accent-talk: var(--soft-deep, #08675f); --wash-talk: var(--soft-tint, #e1f3ee);
+  --talk-bg: var(--soft-grid, #f1f6f5); --talk-paper: var(--soft-paper, white);
+  flex: 1 1 auto; overflow: auto; min-height: 0; color: var(--ink);
+  font: 500 16px/1.4 system-ui, sans-serif; background: var(--talk-bg);
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
+}
+.talk-wrap { max-width: 1160px; margin: auto; padding: clamp(12px, 3.5vh, 40px) 1.8vw 32px; }
+.conversation h1, .conversation h2, .conversation h3 { font-family: inherit; font-weight: 720; letter-spacing: -.035em; }
+.conversation h1 { font-size: clamp(25px, 3vw, 34px); display: flex; align-items: center; gap: 9px; }
+.conversation h1 .talk-icon { color: var(--accent-talk); width: 44px; height: 44px; }
+.conversation h2 { font-size: clamp(21px, 2.2vw, 26px); }
+.conversation h3 { margin-top: 22px; font-size: 20px; }
+.conversation button, .conversation a {
+  cursor: pointer; min-height: 46px; min-width: 44px; border-radius: 12px; border: 1px solid var(--outline-talk);
+  background: var(--talk-paper); color: var(--ink); font: 650 15px/1.3 system-ui, sans-serif;
+  padding: 9px 14px; gap: 8px; display: inline-flex; align-items: center; justify-content: center;
+  overflow-wrap: anywhere;
+}
+.conversation :is(button,a):focus-visible, .open-conversation:focus-visible {
+  outline: 3px solid #0b5c9a; outline-offset: 2px; box-shadow: 0 0 0 2px white;
+}
+.conversation :is(button, a):not(:disabled):active { transform: translateY(1px); box-shadow: none; }
+@media (hover: hover) {
+  .conversation button:not(:disabled):hover, .open-conversation:hover { border-color: var(--accent-talk, #08675f); box-shadow: 0 0 0 1px var(--accent-talk, #08675f); }
+}
+.conversation button:disabled { cursor: default; }
+.talk-header, .talk-header nav, .talk-tools, .talk-topics, .talk-dialog-head, .talk-confirm {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.talk-header, .talk-dialog-head { justify-content: space-between; }
+.talk-header { margin-bottom: clamp(14px, 3vh, 28px); }
+.talk-header nav .talk-icon, .conversation .board-icon, .talk-tools svg, .talk-topics svg, .talk-dialog svg { width: 20px; height: 20px; }
+.talk-icon { flex: none; pointer-events: none; }
+#talk-settings { padding: 10px; min-width: 46px; }
+.talk-composer {
+  padding: 16px; background: var(--talk-paper); border: 1px solid var(--outline-talk); border-radius: 22px;
+  box-shadow: 0 4px 14px #122d3a08, 0 2px 0 #152f3d0c;
+  display: grid; grid-template-columns: minmax(0,1fr) 180px; gap: 16px;
+}
+.talk-writing { display: flex; flex-direction: column; min-width: 0; gap: 10px; }
+.conversation textarea {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; width: 100%;
+  border: 1.5px solid var(--outline-talk); border-radius: 14px; color: var(--ink);
+  font: 500 18px/1.35 system-ui, sans-serif; background: #fbfcfc; padding: 12px;
+}
+#talk-message {
+  flex: 1; resize: none; min-height: clamp(100px, 15vh, 170px); padding: 16px;
+  font-size: clamp(21px, 2.1vw, 28px); letter-spacing: -.02em;
+}
+.conversation textarea:focus { outline: 2px solid var(--accent-talk); outline-offset: -1px; background: white; }
+.conversation textarea::placeholder { color: #61747c; opacity: 1; }
+.talk-tools { gap: 5px; }
+.talk-tools button { border-color: transparent; color: var(--accent-talk); padding: 8px 10px; }
+.talk-tools button:disabled { color: var(--muted); }
+.talk-tools > button:first-child { background: var(--wash-talk); }
+.talk-shortcut { margin-inline-start: auto; color: var(--muted); font-size: 13px; }
+.talk-speech { display: flex; gap: 10px; flex-direction: column; }
+.conversation .talk-speak { flex: 1; min-height: 72px; background: var(--accent-talk); color: white; font-size: 22px; border-color: transparent; }
+.talk-speak .board-icon { width: 30px; height: 30px; }
+.conversation .talk-speak.stopping { background: #a42c39; }
+.conversation .talk-speak:disabled { background: #426b69; }
+.conversation .talk-speech .show-message-button { width: 100%; max-width: none; background: var(--wash-talk); color: var(--ink); opacity: 1; }
+.conversation .talk-speech .show-message-button:disabled { color: var(--muted); }
+.talk-composer > :is(.speech-failure,.talk-offer,[role=status]) { grid-column: 1/-1; }
+.conversation .talk-offer { border-color: var(--accent-talk); }
+.talk-choices { display: grid; gap: clamp(18px, 3.5vw, 52px); grid-template-columns: minmax(0,2.12fr) minmax(245px,1fr); margin-top: clamp(22px,4vh,36px); }
+.talk-phrase-head { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.talk-phrase-head svg { width: 20px; height: 20px; }
+.talk-topics { gap: 6px; margin: 8px 0; }
+.talk-choices [data-topic] { padding: 9px 13px; border-radius: 99px; }
+.talk-choices [aria-pressed=true], .talk-confirm .talk-confirm-action { background: var(--accent-talk); color: white; border-color: transparent; }
+.talk-choices [aria-pressed=true] .talk-icon { color: #17323c; }
+.talk-floating {
+  position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); inset-inline-end: 12px;
+  max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 6px; z-index: 5;
+}
+.talk-floating button:last-child { background: #a42c39; color: white; box-shadow: 0 2px 10px #1426324d; flex: none; }
+.talk-note, .talk-dialog p { color: var(--muted); font-size: 15px; line-height: 1.45; }
+.phrase-grid, .reaction-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 16px; }
+.phrase-grid p { grid-column: 1/-1; }
+.conversation .say-phrase, .conversation .reaction, .personal-phrase {
+  border: 1px solid var(--outline-talk); border-radius: 17px; box-shadow: 0 2px 0 #13363d12;
+  min-height: clamp(74px,11vh,100px); font-size: clamp(16px,1.45vw,20px); font-weight: 620;
+  letter-spacing: -.015em; text-align: start; justify-content: flex-start; gap: 13px; padding: 12px 16px;
+}
+.say-phrase .talk-icon { width: 38px; height: 38px; }
+.say-phrase bdi { white-space: pre-line; }
+.personal-phrase { display: flex; align-items: stretch; padding: 0; gap: 0; background: var(--talk-paper); }
+.conversation .personal-phrase button { border: none; box-shadow: none; }
+.personal-phrase .say-phrase { flex: 1; min-width: 0; }
+.personal-phrase button + button { padding: 6px; color: var(--muted); }
+.conversation .symbol-previewed { outline: 3px solid var(--accent-talk); outline-offset: -3px; }
+.talk-reactions { display: flex; flex-direction: column; }
+.reaction-grid { flex: 1; max-height: 410px; margin-top: 8px; }
+.talk-reactions h2 { min-height: 46px; display: flex; align-items: center; }
+.conversation .reaction {
+  flex-direction: column; justify-content: center; padding: 12px 4px; gap: 8px; text-align: center;
+  border: 1px solid #20344324; font-size: 17px; color: #172f40;
+}
+.reaction svg { width: clamp(44px,4.8vw,68px); height: auto; }
+.conversation .applause { background: #f9eac9; }
+.conversation .chime { background: #e7e3fb; }
+.conversation .wah { background: #f7e0d7; }
+.conversation .coin { background: #d8efec; }
+.conversation .reaction.playing { outline: 3px solid var(--accent-talk); outline-offset: -3px; }
+.conversation .reaction[aria-disabled=true] { cursor: default; }
+.conversation .reaction[aria-disabled=true]:not(.playing) { opacity: .67; }
+.talk-shade { position: fixed; inset: 0; z-index: 5000; background: #0a24377a; display: grid; place-items: center; padding: 12px; }
+.talk-dialog {
+  width: min(100%, 530px); max-height: calc(100dvh - 32px); min-width: 0;
+  display: flex; flex-direction: column;
+  border-radius: 20px; background: var(--talk-paper); box-shadow: 0 12px 70px #0d2f413d;
+}
+.talk-dialog-head { padding: 12px 18px 6px; flex-wrap: nowrap; }
+.talk-dialog-body { padding: 6px 18px 20px; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 6px; }
+@media (max-height: 320px) {
+  .talk-dialog { max-height: calc(100dvh - 16px); }
+  .talk-shade { padding: 6px; }
+  .talk-dialog-head { padding-block: 5px 0; }
+}
+.talk-dialog-head h2 { font-size: 23px; }
+.talk-dialog blockquote { font-size: 21px; margin-bottom: 12px; overflow-wrap: anywhere; white-space: pre-line; }
+.talk-dialog p { margin-bottom: 12px; }
+.talk-dialog .call-warning { color: #662e16; background: #fff1da; border-inline-start: 4px solid #b0511d; border-radius: 8px; padding: 14px; font-weight: 650; }
+.talk-dialog a { display: flex; justify-content: space-between; margin-top: 8px; }
+.talk-script { padding: 12px 0; border-bottom: 1px solid var(--outline-talk); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.talk-script span[lang] { flex: 1 1 145px; }
+.manual-copy { flex: 1 1 100%; }
+.talk-confirm { justify-content: flex-end; margin-top: 16px; }
+@media (max-width: 980px) {
+  .talk-wrap { padding-inline: 0; }
+  .talk-shortcut { display: none; }
+  .talk-choices { grid-template-columns: 1fr; gap: 20px; }
+  .talk-reactions { grid-row: 1; }
+  .talk-reactions h2 { min-height: auto; }
+  .reaction-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin-top: 8px; }
+  .conversation .reaction { min-height: 72px; gap: 5px; padding: 9px 2px; }
+  .reaction svg { width: 36px; }
+}
+@media (max-width: 680px) {
+  .talk-header { gap: 8px; }
+  .talk-header nav { width: 100%; gap: 6px; }
+  .talk-header nav button { font-size: 14px; padding-inline: 6px; gap: 6px; }
+  .talk-header nav button:not(#talk-settings) { flex: 1; }
+  #talk-settings { min-width: 44px; padding: 6px; }
+  .conversation h1 .talk-icon { width: 34px; height: 34px; }
+  .talk-composer { padding: 10px; border-radius: 17px; grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .talk-speech { flex-direction: row; gap: 6px; }
+  .conversation .talk-speech > button { width: auto; flex: 1; font-size: 16px; min-height: 54px; padding: 5px; gap: 6px; }
+  .talk-writing { gap: 2px; }
+  #talk-message { padding: 10px; min-height: 84px; }
+  .talk-tools { gap: 0; }
+  .talk-tools > button { font-size: 14px; padding: 4px 6px; gap: 4px; flex: auto; }
+  .talk-choices { gap: 15px; margin-top: 16px; }
+  .conversation .reaction { font-size: 13px; }
+  .talk-topics { gap: 5px; margin-top: 8px; }
+  .talk-choices [data-topic] { font-size: 14px; padding: 6px 9px; }
+  .talk-note { font-size: 14px; }
+  .phrase-grid { margin-top: 10px; gap: 8px; }
+  .conversation .say-phrase { padding: 10px 6px; flex-direction: column; gap: 6px; font-size: 16px; text-align: center; justify-content: center; }
+  .say-phrase .talk-icon { width: 31px; height: 31px; }
+  .personal-phrase { flex-direction: column; }
+}
+@media (max-width: 380px) {
+  .talk-choices [data-topic] { padding: 5px 6px; font-size: 13px; }
+  .talk-tools svg, .talk-header nav button:not(#talk-settings) svg { display: none; }
+  .talk-tools button { font-size: 13px; padding-inline: 5px; }
+  .reaction-grid { gap: 4px; }
+  .conversation .reaction { font-size: 12px; }
+}
+.card-style-high-contrast .conversation {
+  --ink: #fff; --muted: #fff; --accent-talk: #ffdf69; --outline-talk: #fff;
+  --talk-bg: #000; --talk-paper: #000; --wash-talk: #141414;
+}
+.card-style-high-contrast .conversation :is(textarea,.reaction,.talk-speak,.call-warning,.partner-message) { color: white; background: #000; border-color: white; }
+.card-style-high-contrast .conversation :is(.talk-choices [aria-pressed=true],.talk-confirm-action,.talk-speak:not(:disabled)) { background: #ffe473; color: black; }
+.card-style-high-contrast .conversation :is(button,textarea,a):focus-visible { outline-color: #ffda5c; }
+.card-style-high-contrast .conversation textarea::placeholder { color: #ccc; }
+.card-style-high-contrast .conversation .talk-icon { color: #172f40; background: white; border-radius: 6px; }
+.card-style-high-contrast .conversation .partner-message p { color: white; }
+.card-style-high-contrast .open-conversation { color: #fff; background: black; border-color: white; }

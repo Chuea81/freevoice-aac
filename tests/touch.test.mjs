@@ -64,6 +64,181 @@ async function launch(t, viewport = { width: 650, height: 700 }, locale = 'en-US
   return page;
 }
 
+test('Conversation keeps two drafts separate and speaks typed lines, work and everyday phrases', async t => {
+  const page = await launch(t, { width: 1366, height: 768 });
+  const tap = selector => page.locator(selector).tap();
+  await tap('.welcome-start');
+  await tap('#btn-keyboard');
+  await page.locator('.speech-keyboard-input').fill('My board text');
+  await tap('.open-conversation');
+  const input = page.locator('#talk-message');
+  await input.fill('A different');
+  await input.press('End');
+  await input.press('Enter');
+  await input.pressSequentially('message');
+  await input.press('Control+Enter');
+  const draft = 'A different\nmessage';
+  await tap('[data-phrase="everyday0"]');
+  await tap('[data-phrase="everyday1"]');
+  await tap('[data-topic="work"]');
+  await page.locator('[data-phrase="work0"]').press('Space');
+  assert.deepEqual(await page.evaluate(() => window.spoken),
+    [draft, 'How was your day?', 'Would you like a glass of water?', 'I have something to add.']);
+  await tap('.show-message-button');
+  assert.equal(await page.locator('#partner-message-text').textContent(), draft);
+  await page.keyboard.press('Escape');
+  await tap('#clear-talk');
+  assert.equal(await input.inputValue(), '');
+  await tap('#clear-talk');
+  assert.equal(await input.inputValue(), draft);
+  await tap('#picture-board');
+  assert.equal(await page.locator('.speech-keyboard-input').inputValue(), 'My board text');
+  await tap('.open-conversation');
+  assert.equal(await input.inputValue(), draft);
+});
+
+test('Conversation remembers opt-in startup and explicitly saved phrases only, with cancel and removal', async t => {
+  const page = await launch(t, { width: 390, height: 844 });
+  const tap = selector => page.locator(selector).tap();
+  await tap('.welcome-conversation');
+  const input = page.locator('#talk-message');
+  await input.fill('I would like to reschedule.');
+  await tap('#save-phrase');
+  await page.keyboard.press('Escape');
+  await tap('[data-topic=saved]');
+  assert.equal(await page.locator('.personal-phrase').count(), 0);
+  for (let i = 0; i < 2; i++) {
+    await tap('#save-phrase');
+    await tap('#confirm-phrase');
+    await page.locator('.personal-phrase').waitFor();
+  }
+  assert.equal(await page.locator('.personal-phrase').count(), 1);
+  await input.fill('Only in memory');
+  await tap('#talk-settings');
+  await tap('#start-conversation');
+  await page.locator('#start-conversation[aria-pressed=true]').waitFor();
+  await tap('.settings-back-btn');
+  assert.equal(await input.inputValue(), 'Only in memory');
+  await page.reload();
+  assert.equal(await input.inputValue(), '');
+  await tap('[data-topic=saved]');
+  await tap('.personal-phrase .say-phrase');
+  assert.deepEqual(await page.evaluate(() => window.spoken), ['I would like to reschedule.']);
+  await tap('.personal-phrase button:last-child');
+  await tap('#confirm-phrase');
+  await page.locator('.personal-phrase').waitFor({ state: 'hidden' });
+  await page.reload();
+  await tap('[data-topic=saved]');
+  assert.equal(await page.locator('.personal-phrase').count(), 0);
+});
+
+test('Phone calls warns before scripts and supports explicit copy or manual selection without speech', async t => {
+  const page = await launch(t, { width: 320, height: 640 });
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: {
+    async writeText(value) { if (window.copied) throw Error('denied'); window.copied = value; },
+  } }));
+  await page.locator('.welcome-conversation').tap();
+  await page.locator('#talk-message').fill('I need to change my booking.');
+  await page.locator('#call-tools').press('Enter');
+  const modal = page.locator('.talk-dialog');
+  assert.match(await modal.locator('.call-warning').innerText(), /can’t send speech.*emergency calls/);
+  assert.equal(await modal.locator('a[href^="https:"]').count(), 3);
+  // Keyboard traversal must keep the focused item visible below Close.
+  await page.setViewportSize({ width: 422, height: 195 });
+  for (let i = 0; i < 9; i++) {
+    await page.keyboard.press('Shift+Tab');
+    await page.waitForFunction(() => {
+      const el = document.activeElement;
+      const r = el.getBoundingClientRect();
+      return el.closest('.talk-dialog') && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await modal.getByRole('button', { name: 'Copy my message' }).tap();
+  assert.equal(await page.evaluate(() => window.copied), 'I need to change my booking.');
+  await modal.locator('.talk-script button').first().tap();
+  const selected = await modal.locator('textarea').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
+  assert.equal(selected, await modal.locator('.talk-script span[lang]').first().innerText());
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'call-tools');
+  assert.deepEqual(await page.evaluate(() => window.spoken), []);
+});
+
+test('Conversation respects silent phrases, Spanish auditory confirmation and the separate typed draft', async t => {
+  const page = await launch(t, { width: 320, height: 640 }, 'es-MX');
+  const tap = selector => page.locator(selector).tap();
+  await tap('.welcome-conversation');
+  await page.locator('#talk-message').fill('Un momento');
+  await tap('#talk-settings');
+  await tap('#control-autoSpeak');
+  await tap('.settings-back-btn');
+  await tap('[data-phrase="everyday1"]');
+  assert.equal(await page.locator('#partner-message-text').textContent(), '¿Quieres un vaso de agua?');
+  const bounds = await page.locator('.partner-message-close').boundingBox();
+  assert.ok(bounds.height >= 44 && bounds.height < 90);
+  const shown = await page.locator('#partner-message-text').boundingBox();
+  assert.ok(shown.y >= bounds.y + bounds.height && shown.y < 320);
+  assert.deepEqual(await page.evaluate(() => window.spoken), []);
+  await tap('.partner-message-close');
+  await tap('#talk-settings');
+  await tap('#control-auditoryTouch');
+  await tap('#control-autoSpeak');
+  await tap('.settings-back-btn');
+  await tap('[data-phrase="everyday0"]');
+  await page.locator('.say-phrase.symbol-previewed').waitFor();
+  await tap('[data-phrase="everyday0"]');
+  assert.deepEqual(await page.evaluate(() => window.spoken), ['¿Cómo te fue hoy?', '¿Cómo te fue hoy?']);
+  assert.deepEqual(await page.evaluate(() => window.languages), ['es-ES', 'es-ES']);
+  assert.equal(await page.locator('#talk-message').inputValue(), 'Un momento');
+  await page.locator('#talk-message').fill('Una frase muy larga. '.repeat(50));
+  await tap('.show-message-button');
+  const visible = await page.locator('#partner-message-text').boundingBox();
+  assert.ok(visible.height > 440);
+  await page.keyboard.press('Escape');
+});
+
+test('Reactions play real local clips on request only and never take over speech or the draft', async t => {
+  const page = await launch(t, { width: 768, height: 1024 });
+  await page.evaluate(() => {
+    const original = Audio.prototype.play;
+    window.plays = [];
+    Audio.prototype.play = function () {
+      window.plays.push(this);
+      this.muted = true;
+      return original.call(this);
+    };
+    window.speechSynthesis.speak = u => { if (u.volume !== 0) window.spoken.push(u.text); };
+  });
+  await page.locator('.welcome-conversation').tap();
+  await page.locator('#talk-message').fill('A work message');
+  assert.equal(await page.evaluate(() => window.plays.length), 0);
+  await page.locator('#talk-speak').tap();
+  assert.equal(await page.locator('#reaction-coin').isDisabled(), true);
+  await page.locator('#talk-speak').tap();
+  for (const id of ['applause','chime','wah','coin']) {
+    const sound = page.locator('#reaction-' + id);
+    await sound.tap();
+    await page.waitForFunction(() => window.plays.at(-1)?.currentTime > 0);
+    if (id === 'applause') await page.locator('#talk-speak').tap();
+    await page.locator('#reaction-' + id + '[aria-disabled=false]').waitFor();
+    assert.equal(await page.locator('.talk-reactions [role=alert]').count(), 0);
+  }
+  assert.equal(await page.evaluate(() => window.plays.length), 4);
+  const wah = page.locator('#reaction-wah');
+  await wah.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.locator('#reaction-wah[aria-disabled=false]').waitFor();
+  assert.equal(await page.evaluate(() => window.plays.length), 5);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'reaction-wah');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.plays.length === 6);
+  await page.locator('#reaction-coin').focus();
+  await page.locator('#reaction-wah[aria-disabled=false]').waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'reaction-coin');
+  assert.deepEqual(await page.evaluate(() => window.spoken), ['A work message']);
+  assert.equal(await page.locator('#talk-message').inputValue(), 'A work message');
+});
+
 async function openFeelingsBoard(t, configureSettings) {
   const page = await launch(t);
   await page.getByRole('button', { name: 'Personalize FreeVoice' }).click();

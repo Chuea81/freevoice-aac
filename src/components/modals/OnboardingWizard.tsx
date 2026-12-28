@@ -4,6 +4,8 @@ import { useUserProfileStore } from '../../store/userProfileStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useCharacterStore } from '../../store/characterStore';
 import { CharacterPicker } from '../CharacterPicker/CharacterPicker';
+import { changeSurface } from '../../store/conversation';
+import { BoardIcon } from '../BoardIcon';
 
 export function OnboardingWizard() {
   const { t } = useTranslation();
@@ -57,12 +59,15 @@ export function OnboardingWizard() {
           </svg>
           <h1>FreeVoice</h1>
           <p>{t('onboarding.intro')}</p>
-          <button type="button" className="welcome-start" onClick={handleFinish}>
+          <button type="button" className="welcome-start" onClick={() => { changeSurface(false); void handleFinish(); }}>
             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor" strokeLinejoin="round"/>
               <path d="M16 8q4 4 0 8m3-11q7 7 0 14"/>
             </svg>
             {t('onboarding.startTalking')}
+          </button>
+          <button type="button" className="welcome-conversation" onClick={() => { changeSurface(true); void handleFinish(); }}>
+            <BoardIcon name="type" />{t('conversation.welcome')}
           </button>
           <button type="button" className="welcome-setup" onClick={() => setStep(0)}>
             {t('onboarding.setup')}

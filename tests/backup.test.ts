@@ -410,6 +410,24 @@ test('version 2 full profiles with one device voice still pass replacement and m
   assert.equal((await mergeImport(file)).success, true);
 });
 
+test('Conversation startup and private phrases round-trip through full profiles but stay out of shared boards', async () => {
+  await makeProfile();
+  const settings = [{ key: 'startConversation', value: 'true' }, { key: 'conversation:es:123', value: 'Quiero cambiar mi cita.' }];
+  await db.settings.bulkPut(settings);
+  const link = await prepareBoardShare('board-family');
+  assert.ok(link);
+  const encoded = new URLSearchParams(new URL(link.url).hash.slice(1)).get('board')!;
+  const shared = pako.inflate(Buffer.from(encoded, 'base64url'), { to: 'string' });
+  assert.ok(!shared.includes(settings[1].value));
+  assert.ok(!shared.includes(settings[0].key));
+  await exportProfile();
+  const file = new File([downloads[0]], 'full.json');
+  const keys = settings.map(s => s.key);
+  await db.settings.bulkDelete(keys);
+  await replaceWithVerifiedBackup(file);
+  assert.deepEqual(await db.settings.bulkGet(keys), settings);
+});
+
 test('full backup restores board speech overrides and a soft palette together', async () => {
   await makeProfile();
   const modes = JSON.stringify([['', 'words'], [boards[1].id, 'standalone']]);

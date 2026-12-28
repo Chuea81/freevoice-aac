@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="How to use FreeVoice AAC — a complete guide for parents, caregivers, and speech-language pathologists. Set up, customize, and get the most from FreeVoice.">
+<meta name="description" content="Learn to communicate with FreeVoice AAC using a keyboard, saved phrases or picture boards. Choose a voice, personalize your board and back up your changes.">
 <title>How to Use FreeVoice AAC — Complete Guide</title>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,700;0,9..144,900;1,9..144,300;1,9..144,700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -370,7 +370,7 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
 <div class="guide-hero">
   <div class="hero-eyebrow">📖 Complete Guide</div>
   <h1>Everything you need to<br>get started with <em>FreeVoice</em></h1>
-  <p>A step-by-step guide for parents, caregivers, and speech-language pathologists. No experience needed.</p>
+  <p>A guide for people who use AAC and their communication partners.</p>
   <div class="time-badges">
     <div class="time-badge"><span class="tb-icon">⚡</span><span>First words in <strong>under 1 minute</strong></span></div>
     <div class="time-badge"><span class="tb-icon">📱</span><span>Install to home screen in <strong>2 minutes</strong></span></div>
@@ -385,7 +385,7 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
     <div class="toc-grid">
       <a href="#getting-started" class="toc-item"><span class="toc-num">1</span> Getting Started</a>
       <a href="#install"         class="toc-item"><span class="toc-num">2</span> Installing on iPad</a>
-      <a href="#first-use"       class="toc-item"><span class="toc-num">3</span> First Communication</a>
+      <a href="#first-use"       class="toc-item"><span class="toc-num">3</span> Conversation &amp; picture boards</a>
       <a href="#features"        class="toc-item"><span class="toc-num">4</span> All Features</a>
       <a href="#customize"       class="toc-item"><span class="toc-num">5</span> Customizing Boards</a>
       <a href="#voices"          class="toc-item"><span class="toc-num">6</span> Setting Up Voices</a>
@@ -510,14 +510,20 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
   <!-- ══ SECTION 3: FIRST USE ══ -->
   <div class="guide-section reveal" id="first-use">
     <div class="section-number">Section 3</div>
-    <h2>Your child's <em>first communication</em></h2>
-    <p class="section-intro">Understanding how FreeVoice is laid out helps you guide your child. Here's every part of the screen explained.</p>
+    <h2>Choose how you <em>communicate</em></h2>
+    <p class="section-intro">Choose <strong>Type &amp; talk</strong> on the welcome screen or <strong>Conversation</strong> on Home. Choose <strong>Picture board</strong> to switch back. Each view keeps its own draft during your session.</p>
 
     <div class="steps">
       <div class="step-card reveal" style="--step-color:#F59E0B;--step-bg:rgba(245,158,11,0.1);--step-border:rgba(245,158,11,0.25)">
         <div class="step-num">🔊</div>
         <div class="step-content">
-          <h3>Speech Bar — top of screen</h3>
+          <h3 id="conversation">Conversation</h3>
+          <p>Type a message. Choose <strong>Speak</strong> or press Ctrl + Enter (Command + Enter on a Mac). Enter alone adds a line. Use <strong>Show message</strong> to display it silently. Choose <strong>Save phrase</strong> to reuse it under Saved. Anyone using this profile can see saved phrases. Full backups include them.</p>
+          <p>Quick phrases work independently of your draft. With Speak on Tap off, selecting a phrase shows it in large text. To play an optional sound, select a reaction. Stop ends playback. To start here next time, turn on <strong>Settings → Behavior → Open Conversation on startup</strong>.</p>
+          <h3>Phone calls</h3>
+          <p><strong>FreeVoice plays sound on this device. It can’t send speech into a phone call. Don’t rely on it for emergency calls.</strong> Choose Phone calls to copy a script for use in a compatible calling tool. Copying also puts text on your device clipboard.</p>
+          <p>Check your device’s own calling options for <a href="https://support.apple.com/en-us/105018">Apple Live Speech</a>, <a href="https://support.google.com/accessibility/answer/9350862">Pixel Live Caption typed responses</a> or <a href="https://www.samsung.com/us/support/answer/ANS10003690/">Galaxy Text call</a>. Support varies. Try a regular call with someone you trust first.</p>
+          <h3>Picture board and speech bar</h3>
           <p>Tap the message bar or <strong>Speak</strong> to read the message aloud. <strong>Delete</strong> removes one tile or one typed word. <strong>Clear</strong> empties the message.</p>
           <p>In <strong>Settings → Behavior → Board speech</strong>, choose the default or a specific board. <strong>Words</strong> says and adds “Sleepy”. <strong>Full phrases</strong> says and adds “I am sleepy”. <strong>Standalone phrases</strong> says the phrase and leaves your draft alone. <strong>Original</strong> keeps the earlier behavior of saying “I am sleepy” and adding “Sleepy”. Search follows the board each result comes from.</p>
           <p>Choose <strong>Use default</strong> to remove a board’s individual setting. Recordings keep their saved phrase. Turn off <strong>Speak on Tap</strong> to compose silently and tap the bar when you’re ready.</p>
@@ -660,13 +666,11 @@ footer .studio-credit { color: var(--amber); text-decoration: underline; text-un
       <div class="feature-row" onclick="toggleFeature(this)">
         <div class="feature-row-header">
           <div class="fr-icon" style="background:rgba(245,158,11,0.12)">🧒</div>
-          <div class="fr-text"><h3>Character System</h3><p>Choose a character that looks like your child</p></div>
+          <div class="fr-text"><h3>Avatar</h3><p>Choose a portrait or skip this step</p></div>
           <span class="fr-arrow">▼</span>
         </div>
         <div class="feature-row-body">
-          <p>FreeVoice includes 14 diverse characters — different skin tones, genders, and backgrounds — that appear on the Feelings board. When your child taps "Happy" or "Scared," they see a character that looks like them expressing that emotion.</p>
-          <p><strong>To choose a character:</strong> Settings → Character → browse by skin tone and gender → tap to select. The character appears on all 24 emotion symbols instantly.</p>
-          <p>Characters include: Alex, Jordan, Sofia, Miguel, Amara, Wei, Aiko, Isabella, Kai, Leila, Tariq, Sasha, Elijah, and Lucas — representing a wide range of ethnicities and backgrounds.</p>
+          <p>In Settings, choose a portrait for your profile. The Adults filter shows Ren, Marcus and Elena. Choosing a portrait leaves your vocabulary and communication view in place.</p>
           <p>This was a deliberate design decision: representation matters in AAC. A child should be able to see themselves in their own communication tool.</p>
         </div>
       </div>
