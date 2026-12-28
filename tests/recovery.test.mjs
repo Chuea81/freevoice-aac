@@ -109,7 +109,7 @@ test('a failed sentence stays available to show or retry, and Stop clears a pend
   assert.equal(await input.inputValue(), message);
 });
 
-test('Stop interrupts a single fast phrase and closing Type keeps every spoken word visible', async t => {
+test('Stop interrupts a fast phrase and closing Type keeps only the typed message', async t => {
   const { page } = await newDevice(t);
   await page.evaluate(() => { window.speechMode = 'hold'; });
   await page.locator('.quickfire-btn').first().click();
@@ -122,10 +122,10 @@ test('Stop interrupts a single fast phrase and closing Type keeps every spoken w
   await page.locator('#btn-keyboard').click();
   await page.locator('.speech-keyboard-input').fill('please');
   await page.locator('#btn-keyboard').click();
-  assert.equal(await page.locator('#speech-output').getAttribute('aria-label'), 'Message: I need help please');
-  assert.equal(await page.locator('.speech-token').count(), 2);
+  assert.equal(await page.locator('#speech-output').getAttribute('aria-label'), 'Message: please');
+  assert.equal(await page.locator('.speech-token').count(), 1);
   await page.getByRole('button', { name: 'Speak sentence' }).click();
-  assert.deepEqual(await page.evaluate(() => window.utterances.map(u => u.text)), ['I need help', 'I need help please']);
+  assert.deepEqual(await page.evaluate(() => window.utterances.map(u => u.text)), ['I need help', 'please']);
 });
 
 test('a language-specific voice that never responds offers recovery without losing the quick phrase', async t => {
@@ -144,7 +144,7 @@ test('a language-specific voice that never responds offers recovery without losi
   await page.evaluate(() => { window.speechMode = 'complete'; });
   await retry.click();
   await retry.waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('#speech-output .speech-token').count(), 1);
+  assert.equal(await page.locator('#speech-output .speech-token').count(), 0);
   assert.deepEqual(await page.evaluate(() => window.utterances.map(u => u.text)), ['Necesito ayuda', 'Necesito ayuda']);
 });
 
@@ -258,7 +258,7 @@ test('Stop cannot replay a finished utterance or stop a newer one', async t => {
   const end = () => page.evaluate(() => window.utterances.at(-1).onend());
   const count = () => page.evaluate(() => window.utterances.length);
   await page.evaluate(() => { window.speechMode = 'hold'; });
-  await page.locator('.quickfire-btn').first().press('Enter');
+  await page.locator('.symbol-card[data-picture-id="default-19"]').press('Enter');
   await stop.focus();
   await page.keyboard.down('Space');
   await end();
@@ -319,6 +319,11 @@ test('silent edits clear old failures before showing a partner the current sente
       await page.locator('.search-input').fill('happy');
     }
     await page.locator(selector).first().click();
+    if (selector === '.quickfire-btn') {
+      assert.equal(await page.locator('#partner-message-text').innerText(), 'I need help');
+      await page.locator('.partner-message-close').click();
+      assert.equal(await message(page), 'Message: No');
+    }
     if (selector === '.search-result-item') await page.keyboard.press('Escape');
     assert.equal(await page.locator('.speech-failure').count(), 0);
     const text = await page.locator('#speech-output').getAttribute('aria-label');
@@ -674,13 +679,23 @@ const spoken = page => page.evaluate(() => window.utterances.map(u => [u.text, u
 const setting = (page, name) => page.locator('.settings-row').filter({ has: page.getByText(name, { exact: true }) }).getByRole('button');
 const message = page => page.locator('#speech-output').getAttribute('aria-label');
 
+// These scenarios need a composable multiword token. Fast Phrases are standalone.
+async function composeHelp(page) {
+  await page.locator('#btn-settings').click();
+  await page.locator('#speech-board').selectOption('home');
+  await page.locator('[data-mode=phrases]').click();
+  await page.locator('[data-mode=phrases][aria-pressed=true]').waitFor();
+  await page.locator('.settings-back-btn').click();
+  await page.locator('.symbol-card[data-picture-id="default-19"]').click();
+}
+
 test('communication keeps unsent words through Settings and Profile and deletes a word or one tile', async t => {
   const { page } = await newDevice(t, { viewport: phone });
   await page.locator('#btn-settings').click();
   await page.locator('.settings-avatar-change-btn').click();
   await page.locator('.settings-avatar-picker').getByText('Alex', { exact: true }).click();
   await page.locator('.settings-back-btn').click();
-  await page.locator('.quickfire-btn').first().click();
+  await composeHelp(page);
   await page.locator('#btn-keyboard').click();
   const input = page.locator('.speech-keyboard-input');
   await input.fill('please wait');
@@ -714,7 +729,7 @@ test('communication keeps unsent words through Settings and Profile and deletes 
   }
   await page.locator('#btn-delete').click();
   assert.equal(await page.locator('.speech-token').count(), 0);
-  await page.locator('.quickfire-btn').first().click();
+  await composeHelp(page);
   await input.fill('some words');
   await page.locator('#btn-clear').click();
   assert.equal(await input.inputValue(), '');
@@ -724,7 +739,7 @@ test('communication keeps unsent words through Settings and Profile and deletes 
 for (const automatic of [true, false]) {
   test('communication separates First/Then from the sentence with Speak on Tap ' + automatic, async t => {
     const { page } = await newDevice(t, { viewport: phone });
-    await page.locator('.quickfire-btn').first().click();
+    await composeHelp(page);
     await page.locator('#btn-keyboard').click();
     await page.locator('.speech-keyboard-input').fill('please wait');
     await page.locator('#btn-settings').click();
@@ -1010,7 +1025,7 @@ test('communication waits for Update, defers during speech and restores the mess
   await page.locator('#btn-settings').click();
   await page.locator('#fixedWords').click();
   await page.locator('.settings-back-btn').click();
-  await page.locator('.quickfire-btn').first().click();
+  await composeHelp(page);
   await page.locator('#btn-keyboard').click();
   await page.locator('.speech-keyboard-input').fill('please wait');
   await page.evaluate(() => { window.speechMode = 'hold'; });
@@ -1162,7 +1177,7 @@ test('a saved device voice survives an empty first list, fallback to default and
 
 test('communication removes stale paired speech when clearing slots and exiting via Type, the indicator or Settings', async t => {
   const { page } = await newDevice(t, { viewport: phone });
-  await page.locator('.quickfire-btn').first().click();
+  await composeHelp(page);
   await page.locator('#btn-keyboard').click();
   await page.locator('.speech-keyboard-input').fill('please wait');
   const toggleMode = async () => {
@@ -1198,7 +1213,7 @@ test('communication keeps a single language and uses the interface voice for mix
   await input.fill('I want to go to the park before we sit down for lunch');
   await page.locator('.sentence-edge:not(.end)').waitFor();
   await input.fill('');
-  await page.locator('.quickfire-btn').first().click();
+  await composeHelp(page);
   await page.locator('#btn-settings').click();
   await page.getByRole('button', { name: /Español/ }).click();
   await page.locator('.settings-back-btn').click();
@@ -1209,7 +1224,7 @@ test('communication keeps a single language and uses the interface voice for mix
   await speak.click();
   assert.deepEqual((await spoken(page)).at(-1), ['I need help por favor', 'es-ES']);
   await input.fill('');
-  await page.locator('.quickfire-btn').nth(1).click();
+  await page.locator('.symbol-card[data-picture-id="default-23"]').click();
   await speak.click();
   assert.deepEqual((await spoken(page)).at(-1), ['I need help Espera', 'es-ES']);
 });
@@ -3064,5 +3079,24 @@ test('Pink, Square and Rectangle keep distinct shapes on the board, in Search an
     await match.tap();
     await page.keyboard.press('Escape');
     await page.locator('.speech-token[data-picture-id="default-' + id + '"] svg.token-image rect').waitFor();
+  }
+});
+
+test('soft board colors keep the selected voice and manual fallback readable offline in Classic and Ocean', async t => {
+  const page = await androidModel(t);
+  const color = selector => page.locator(selector).evaluate(n => getComputedStyle(n).color);
+  for (const theme of ['classic', 'ocean']) {
+    await page.locator('#btn-settings').tap();
+    await page.locator('#theme-' + theme).tap();
+    await page.locator('#theme-' + theme + '[aria-pressed=true]').waitFor();
+    for (const key of ['sage', 'slate', 'lilac']) {
+      await page.locator('[data-sample=' + key + ']').tap();
+      await page.locator('#root[data-palette=' + key + ']').waitFor();
+      await page.locator('.settings-back-btn').tap();
+      assert.equal(await color('.speech-voice-name'), 'rgb(255, 255, 255)');
+      assert.equal(await color('.speech-device-now'), 'rgb(23, 38, 50)');
+      await page.locator('#btn-settings').tap();
+    }
+    await page.locator('.settings-back-btn').tap();
   }
 });

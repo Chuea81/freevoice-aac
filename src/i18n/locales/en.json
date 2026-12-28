@@ -1,4 +1,30 @@
 {
+  "boardSpeech": {
+    "title": "Board speech",
+    "scope": "Choose a board",
+    "default": "Default for boards",
+    "inherit": "Use default · {{mode}}",
+    "words": "Words",
+    "wordsHint": "Say and add “Sleepy” to the message.",
+    "phrases": "Full phrases",
+    "phrasesHint": "Say and add “I am sleepy” to the message.",
+    "standalone": "Standalone phrases",
+    "standaloneHint": "Say “I am sleepy” once. Leave the message alone.",
+    "original": "Original",
+    "originalHint": "Say “I am sleepy” and add “Sleepy”.",
+    "note": "Individual board choices override the default. Fast Phrases always stay separate. Recordings keep their saved phrase.",
+    "silent": "Speak on Tap is off. Build silently or show standalone phrases in large text.",
+    "error": "Couldn’t save this change. Choose the option again to retry."
+  },
+  "palette": {
+    "title": "Board colors",
+    "hint": "Choose a softer accent for tiles, shortcuts and controls. Pictures keep their colors.",
+    "contrast": "High Contrast takes priority. Your color choice will return when you switch back.",
+    "standard": "Original colors",
+    "sage": "Soft sage",
+    "slate": "Soft blue",
+    "lilac": "Soft lilac"
+  },
   "buttonEditor": {
     "editDefault": "Edit Built-in Button",
     "edit": "Edit Custom Button",

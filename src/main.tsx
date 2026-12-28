@@ -12,6 +12,7 @@ import './i18n/index'
 import './index.css'
 import './boardTheme.css'
 import './oceanScreens.css'
+import './boardOptions.css'
 import App from './App.tsx'
 import { restoreMessage } from './store/updateMessage'
 

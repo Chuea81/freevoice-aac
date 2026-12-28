@@ -1,12 +1,11 @@
 import { useCallback, useState, useMemo, useRef, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { rememberTileHeights, useBoardStore } from '../../store/boardStore';
-import { displaySymbol } from '../../data/boardVocabulary';
-import { speakMessage } from '../../store/speechFeedbackStore';
+import { speechTile } from '../../data/boardSpeech';
+import { activateTile } from '../../store/activateTile';
 import { clearWordPreview, confirmWord, useWordPreview } from '../../hooks/useWordButton';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useHighlightStore } from '../../store/highlightStore';
-import { fillPair } from '../../store/firstThenSpeech';
 import { useEditModeStore } from '../../store/editModeStore';
 import { SymbolCard } from '../SymbolCard/SymbolCard';
 import { CustomButtonModal } from '../modals/CustomButtonModal';
@@ -48,12 +47,11 @@ export function SymbolGrid({ isParentMode }: Props) {
   const symbols = useBoardStore((s) => s.symbols);
   const currentBoardId = useBoardStore((s) => s.currentBoardId);
   const navigateToBoard = useBoardStore((s) => s.navigateToBoard);
-  const addToken = useBoardStore((s) => s.addToken);
   const deleteCustomSymbol = useBoardStore((s) => s.deleteCustomSymbol);
   const setSymbolHighlight = useBoardStore((s) => s.setSymbolHighlight);
   const moveSymbolToBoard = useBoardStore((s) => s.moveSymbolToBoard);
   const createBoard = useBoardStore((s) => s.createBoard);
-  const autoSpeak = useSettingsStore((s) => s.autoSpeak);
+  const modes = useSettingsStore(s => s.boardSpeech);
   const gridColumns = useSettingsStore((s) => s.gridColumns);
   const symbolSize = useSettingsStore((s) => s.symbolSize);
   const highlightMode = useHighlightStore((s) => s.mode);
@@ -148,7 +146,7 @@ export function SymbolGrid({ isParentMode }: Props) {
   const handleTap = useCallback(
     (original: DbSymbol, input: 'pointer' | 'click') => {
       // Keep both drawing keys in a draft so it follows later preference changes.
-      const symbol = displaySymbol(original, language, true);
+      const symbol = speechTile(original, language, modes, true);
       if (symbol.isCategory || editMode || highlightMode) clearWordPreview();
       else if (!confirmWord(input, 'grid:' + symbol.id, symbol.label, symbol.language)) return;
       // Edit Mode wins before highlight, speech, and navigation. Tapping
@@ -163,29 +161,13 @@ export function SymbolGrid({ isParentMode }: Props) {
         setSymbolHighlight(symbol.id, nextColor);
         return;
       }
-      // First/Then mode — fill the active slot; navigation tiles still navigate
-      if (!symbol.isCategory && fillPair({
-        ...symbol,
-        imageUrl: resolveSymbolImageUrl(original),
-      })) return;
-      if (symbol.isCategory && symbol.targetBoardId) {
-        navigateToBoard(symbol.targetBoardId, original);
+      if (symbol.isCategory) {
+        if (symbol.targetBoardId) navigateToBoard(symbol.targetBoardId, original);
       } else {
-        // Fire speech FIRST so it kicks off before any state updates trigger
-        // re-renders. `speak` is async but its synchronous prelude (voice
-        // lookup, utterance creation, synth.speak) runs immediately.
-        // Custom user recording wins over TTS when present.
-        if (autoSpeak) {
-          void speakMessage(symbol.phrase, symbol.audioBlob, symbol.audioMime, symbol.language);
-        }
-        // A single tap SPEAKS the full phrase ("Drink water please") for instant,
-        // natural feedback, but only the bare WORD goes into the sentence bar so
-        // composed messages stay grammatical ("I want water", not "I want drink
-        // water please"). `word` defaults to the label when not overridden.
-        addToken(symbol.emoji, symbol.word?.trim() || symbol.label, symbol.language, symbol);
+        activateTile(symbol, resolveSymbolImageUrl(original));
       }
     },
-    [language, navigateToBoard, addToken, autoSpeak, highlightMode, highlightColor, setSymbolHighlight, editMode, openButtonEditor],
+    [language, modes, navigateToBoard, highlightMode, highlightColor, setSymbolHighlight, editMode, openButtonEditor],
   );
 
   const handleEdit = useCallback(() => {

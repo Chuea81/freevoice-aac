@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { packVersion, verifyPilot } from '../data/pilotPictures';
+import { readBoardSpeech, type BoardSpeech, type SpeechMode } from '../data/boardSpeech';
 import { db } from '../db';
 
 export type BoardTheme = 'classic' | 'ocean';
@@ -8,7 +9,14 @@ export type LabelPosition = 'below' | 'above' | 'hidden';
 export type ColorScheme = 'default' | 'fitzgerald';
 export type SkinTone = 'default' | 'light' | 'medium-light' | 'medium' | 'medium-dark' | 'dark';
 
+export const palettes = ['standard', 'sage', 'slate', 'lilac'] as const;
+export type Palette = typeof palettes[number];
+
 interface SettingsState {
+  boardSpeech: BoardSpeech;
+  palette: Palette;
+  setSpeechMode: (boardId: string, mode?: SpeechMode) => Promise<void>;
+  setPalette: (palette: Palette) => Promise<void>;
   gridColumns: number;
   symbolSize: 'small' | 'medium' | 'large';
   boardTheme: BoardTheme;
@@ -63,6 +71,19 @@ async function persist(key: string, value: string) {
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
+  boardSpeech: new Map(),
+  palette: 'standard',
+  setSpeechMode: async (boardId, mode) => {
+    const next = new Map(get().boardSpeech);
+    if (mode) next.set(boardId, mode);
+    else next.delete(boardId);
+    await persist('boardSpeech', JSON.stringify([...next]));
+    set({ boardSpeech: next });
+  },
+  setPalette: async palette => {
+    await persist('boardPalette', palette);
+    set({ palette });
+  },
   gridColumns: 0,
   symbolSize: 'medium',
   boardTheme: defaultBoardTheme,
@@ -161,6 +182,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({
       pilotEnabled: false, pilotBusy: requested, pilotError: false,
       loaded: true,
+      boardSpeech: readBoardSpeech(map.get('boardSpeech')),
+      palette: palettes.find(color => color === map.get('boardPalette')) ?? 'standard',
       showOceanNotice: map.get('onboardingDone') === 'true' && !map.has('boardTheme') &&
         map.get('oceanNoticeDismissed') !== 'true',
       boardTheme: map.get('boardTheme') === 'classic' ? 'classic' : defaultBoardTheme,

@@ -1,14 +1,14 @@
 import { BoardIcon } from '../BoardIcon';
 import { PilotImage } from '../PilotImage';
-import { fillPair } from '../../store/firstThenSpeech';
+import { activateTile } from '../../store/activateTile';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clearWordPreview, useWordButton } from '../../hooks/useWordButton';
 import { useModalA11y } from '../../hooks/useModalA11y';
 import { useBoardStore } from '../../store/boardStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { speakMessage } from '../../store/speechFeedbackStore';
-import { boardLabel, displaySymbol } from '../../data/boardVocabulary';
+import { speechTile } from '../../data/boardSpeech';
+import { boardLabel } from '../../data/boardVocabulary';
 
 interface Props {
   open: boolean;
@@ -21,10 +21,9 @@ export function SymbolSearch({ open, onClose }: Props) {
   const completedQuery = useBoardStore(s => s.searchQuery);
   const boards = useBoardStore(s => s.searchBoards);
   const clearSearch = useBoardStore((s) => s.clearSearch);
-  const addToken = useBoardStore((s) => s.addToken);
   const navigateToBoard = useBoardStore((s) => s.navigateToBoard);
   const ocean = useSettingsStore(s => s.boardTheme === 'ocean');
-  const autoSpeak = useSettingsStore((s) => s.autoSpeak);
+  const modes = useSettingsStore(s => s.boardSpeech);
   const { t, i18n } = useTranslation();
   const healthPictures = useSettingsStore(s => s.healthPictures);
   const [query, setQuery] = useState('');
@@ -55,24 +54,14 @@ export function SymbolSearch({ open, onClose }: Props) {
   }, [clearSearch, i18n, searchSymbols]);
 
   const handleTap = useCallback((original: typeof searchResults[number]) => {
-    const symbol = displaySymbol(original, i18n.language, true);
-    if (symbol.isCategory && symbol.targetBoardId) {
-      navigateToBoard(symbol.targetBoardId, original);
-      onClose();
-    } else if (fillPair(symbol)) {
+    const symbol = speechTile(original, i18n.language, modes, true);
+    if (symbol.isCategory) {
+      if (symbol.targetBoardId) navigateToBoard(symbol.targetBoardId, original);
       onClose();
     } else {
-      // Add the bare word to the sentence bar (grammatical composition) but speak
-      // the full phrase for instant feedback — mirrors the board-grid behavior.
-      addToken(symbol.emoji, symbol.word?.trim() || symbol.label, symbol.language, symbol);
-      if (autoSpeak) {
-        void speakMessage(symbol.phrase, symbol.audioBlob, symbol.audioMime, symbol.language).then((outcome) => {
-          // The search dialog traps focus. Reveal the board's recovery actions.
-          if (outcome === 'failed') onClose();
-        });
-      }
+      activateTile(symbol, undefined, onClose);
     }
-  }, [addToken, navigateToBoard, autoSpeak, onClose, i18n]);
+  }, [navigateToBoard, modes, onClose, i18n]);
 
   const dialogRef = useModalA11y(open, onClose);
 
@@ -100,7 +89,7 @@ export function SymbolSearch({ open, onClose }: Props) {
             <p role="status" className="search-empty">{t('search.noResults', 'No symbols found for "{{query}}"', { query })}</p>
           )}
           {searchResults.map((s) => (
-            <SearchResult ocean={ocean} key={s.id} symbol={displaySymbol(s, i18n.language, healthPictures)}
+            <SearchResult ocean={ocean} key={s.id} symbol={speechTile(s, i18n.language, modes, healthPictures)}
               board={boardLabel(s.boardId, boards.get(s.boardId) ?? '', i18n.language)} onActivate={() => handleTap(s)} />
           ))}
         </div>
@@ -109,7 +98,7 @@ export function SymbolSearch({ open, onClose }: Props) {
   );
 }
 
-function SearchResult({ symbol: s, board, onActivate, ocean }: { ocean: boolean; symbol: ReturnType<typeof displaySymbol>; board: string; onActivate: () => void }) {
+function SearchResult({ symbol: s, board, onActivate, ocean }: { ocean: boolean; symbol: ReturnType<typeof speechTile>; board: string; onActivate: () => void }) {
   const { t } = useTranslation();
   const { props, previewed } = useWordButton(s.isCategory ? null : 'search:' + s.id, s.label, s.language, onActivate);
   return (
@@ -131,7 +120,7 @@ function SearchResult({ symbol: s, board, onActivate, ocean }: { ocean: boolean;
       )}
       <div className="search-result-text">
         <strong>{s.label}</strong>
-        <span>{s.phrase}</span>
+        {s.standalone ? <span>{t('boardSpeech.standalone')}</span> : s.phrase !== s.label && <span>{s.phrase}</span>}
       </div>
       <span className="search-result-board">{board}</span>
       {ocean && s.isCategory && <BoardIcon name="next" />}

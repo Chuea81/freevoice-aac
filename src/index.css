@@ -4067,9 +4067,10 @@ body {
 #symbol-grid .symbol-label { overflow-wrap: anywhere; }
 #symbol-grid .grid-cell .symbol-label { display: grid; width: 100%; }
 #symbol-grid .symbol-label > span,
-#symbol-grid .symbol-label[data-reserve]::after,
+#symbol-grid .symbol-label .caption-measure,
 #symbol-grid .symbol-label[data-hidden-label]::before { grid-area: 1 / 1; min-width: 0; }
-#symbol-grid .symbol-label[data-reserve]::after { content: attr(data-reserve); visibility: hidden; }
+#symbol-grid .caption-measure { visibility: hidden; font-style: normal; }
+#symbol-grid .caption-measure::before { content: attr(data-fit); }
 #symbol-grid .symbol-label[data-hidden-label]::before { content: attr(data-hidden-label); }
 #symbol-grid > .symbol-card { aspect-ratio: auto; min-height: 88px; }
 #symbol-grid .grid-cell .symbol-card-nav-indicator { top: 3px; right: 4px; bottom: auto; }
@@ -4087,7 +4088,7 @@ body {
   #symbol-grid .symbol-label { text-wrap: balance; word-break: normal; }
   #symbol-grid .symbol-label[data-single] > span,
   #symbol-grid .symbol-label[data-single]::before,
-  #symbol-grid .symbol-label[data-single-reserve]::after { word-break: break-all; }
+  #symbol-grid .caption-measure[data-single] { word-break: break-all; }
 }
 @container (max-width: 74px) {
   #symbol-grid .grid-cell .symbol-card { padding: 9px 1px 6px; min-height: 76px; }
@@ -4165,6 +4166,8 @@ body {
   #symbol-grid .grid-cell .symbol-card, #symbol-grid > .symbol-card { min-height: 100px; gap: 3px; padding-block: 4px; }
   #symbol-grid .grid-cell .symbol-emoji { font-size: min(46px, 50cqw); }
   #symbol-grid .grid-cell :is(.symbol-image-container, .symbol-custom-emoji, .symbol-character-img, .health-picture, .pilot-grid.window-size) { max-height: 52px; }
+  /* Match the emoji slot when a two-line phrase shares a compact row. */
+  #symbol-grid .grid-cell .symbol-card .health-picture { max-height: min(46px, 50cqw); }
   #symbol-grid .symbol-emoji { font-size: 46px; }
   #symbol-grid .symbol-image-container, #symbol-grid .symbol-custom-emoji { max-height: 52px; }
   .speech-failure { padding: 2px 6px; }
@@ -4355,9 +4358,32 @@ body {
 
 .token-image { width: 26px; height: 26px; object-fit: contain; border-radius: 4px; }
 .shortcut-frame { position: relative; min-width: 0; flex-shrink: 0; }
+/* Keep the old target widths from both languages. Give the full phrase
+   the space that used to be padding, with up to three lines at 44px. */
+.quickfire-btn { --label-inset: 14px; padding: 2px; }
+@media (max-width: 520px), (max-height: 540px) {
+  .quickfire-btn { --label-inset: 8px; }
+}
 .quickfire-label { display: grid; }
-.quickfire-label > span, .quickfire-label::after { grid-area: 1 / 1; }
-.quickfire-label::after { content: attr(data-alternate); visibility: hidden; }
+.quickfire-label > span, .quickfire-label::before, .quickfire-label::after { grid-area: 1 / 1; }
+.quickfire-label::before, .quickfire-label::after {
+  padding-inline: var(--label-inset);
+  visibility: hidden;
+  content: attr(data-short);
+}
+.quickfire-label::after { content: attr(data-alternate); }
+.quickfire-label > span {
+  width: 0;
+  min-width: 100%;
+  align-self: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  letter-spacing: -.018em;
+  text-wrap: balance;
+  line-height: 1.05;
+}
+/* Allow a longer personalized message to use more of the horizontal strip. */
+.quickfire-label[data-long] > span { width: auto; max-width: 70vw; }
 .shortcut-edge {
   position: absolute; top: 50%; transform: translateY(-50%);
   font: 900 21px/1 sans-serif; padding: 1px 3px 3px;

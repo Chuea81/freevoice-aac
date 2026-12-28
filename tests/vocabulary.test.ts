@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { getDefaultSymbols } from '../src/data/defaultBoards';
+import { modeFor, readBoardSpeech, speechTile } from '../src/data/boardSpeech';
 import { displaySymbol, educationBoards, foodBoards, healthPictures, matchesWord, rankedMatches, boardLabel } from '../src/data/boardVocabulary';
 import { spanishVocabulary, spanishPredictions } from '../src/data/spanishVocabulary';
 import { getPredictions } from '../src/data/wordPredictions';
@@ -190,4 +191,40 @@ test('Colors & Shapes opens from either half of the name without changing word m
   }
   assert.equal(matchesWord({ ...link, label: 'My palette' }, 'colours', 'en'), false);
   assert.equal(matchesWord({ ...link, targetBoardId: 'board-copy' }, 'colours', 'en'), false);
+});
+
+test('board speech modes resolve on the source board without changing a caption, voice clip or navigation target', () => {
+  const choices = readBoardSpeech(JSON.stringify([['', 'words'], ['body', 'phrases'], ['medical', 'standalone']]));
+  assert.equal(modeFor(choices, 'quickfires'), 'standalone');
+  for (const language of ['en', 'es']) {
+    for (const row of catalog) {
+      const from = displaySymbol(row, language);
+      const tile = speechTile(row, language, choices);
+      assert.equal(tile.pictureId, from.pictureId);
+      assert.equal(tile.id, from.id);
+      if (tile.isCategory) {
+        assert.equal(tile.label, from.label);
+        assert.equal(tile.targetBoardId, from.targetBoardId);
+        assert.equal(tile.standalone, false);
+      } else {
+        const mode = modeFor(choices, row.boardId);
+        assert.equal(tile.label, mode === 'words' ? from.word || from.label : from.phrase);
+        assert.equal(tile.label, tile.word);
+        assert.equal(tile.label, tile.phrase);
+        assert.equal(tile.standalone, mode === 'standalone');
+      }
+    }
+  }
+  for (const raw of [undefined, 'null', 'oops', '[["body","bogus"]]']) {
+    const tile = speechTile(symbol(678), 'en', readBoardSpeech(raw));
+    assert.equal(tile.label, 'Sleepy');
+    assert.equal(tile.phrase, 'I am sleepy');
+  }
+  const personal = { ...symbol(681), boardId: 'board-a', label: 'Soap', phrase: 'Please bring my soap' };
+  const clip = new ArrayBuffer(20);
+  const recorded = speechTile({ ...personal, audioBlob: clip }, 'en', choices);
+  assert.equal(recorded.audioBlob, clip);
+  assert.equal(recorded.label, personal.phrase);
+  assert.equal(speechTile(personal, 'en', choices).label, 'Soap');
+  assert.equal(personal.phrase, 'Please bring my soap');
 });

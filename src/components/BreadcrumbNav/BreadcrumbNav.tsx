@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { modeFor } from '../../data/boardSpeech';
 import { BoardIcon } from '../BoardIcon';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useBoardStore } from '../../store/boardStore';
@@ -32,6 +33,8 @@ function CrumbButton({ label, home, active, isCurrent, onActivate }: CrumbButton
 export function BreadcrumbNav() {
   const { t, i18n } = useTranslation();
   const ocean = useSettingsStore(s => s.boardTheme === 'ocean');
+  const boardId = useBoardStore(s => s.displayedBoardId ?? s.currentBoardId);
+  const mode = useSettingsStore(s => modeFor(s.boardSpeech, boardId));
   const navStack = useBoardStore((s) => s.navStack);
   const activeTab = useBoardStore((s) => s.activeTab);
   const navigateToCrumb = useBoardStore((s) => s.navigateToCrumb);
@@ -64,6 +67,7 @@ export function BreadcrumbNav() {
           />
         </span>
       ))}
+      {mode !== 'original' && <span className="speech-mode-note">{t(`boardSpeech.${mode}`)}</span>}
     </nav>
   );
 }

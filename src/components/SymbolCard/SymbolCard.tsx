@@ -3,6 +3,7 @@ import { PilotImage } from '../PilotImage';
 import { useCallback, useState, useRef, useEffect, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { displaySymbol } from '../../data/boardVocabulary';
+import { speechTile } from '../../data/boardSpeech';
 import { isWithinPress, preventActivationRepeat } from '../../hooks/useTouchDelay';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useSymbolOverridesStore } from '../../store/symbolOverridesStore';
@@ -58,7 +59,8 @@ export function SymbolCard({
   const { t, i18n } = useTranslation();
   const ocean = useSettingsStore(s => s.boardTheme === 'ocean');
   const healthPictures = useSettingsStore(s => s.healthPictures);
-  const display = displaySymbol(symbol, i18n.language, healthPictures);
+  const modes = useSettingsStore(s => s.boardSpeech);
+  const display = speechTile(symbol, i18n.language, modes, healthPictures);
   const [imgFailed, setImgFailed] = useState(false);
   const [imageUrl, setResolvedUrl] = useState<string | null>(null);
   const dwellTime = useSettingsStore((s) => s.dwellTime);
@@ -243,21 +245,28 @@ export function SymbolCard({
     onEdit?.(symbol);
   }
 
-  // Reserve the taller of the two supported captions, without exposing
-  // duplicate text to speech or assistive technology.
-  const alternate = display.language === 'es' ? symbol.label : displaySymbol(symbol, 'es').label;
-  const longCaption = Math.max(display.label.length, alternate.length) > 13;
+  // Measure the other captions in the same grid cell, including phrases.
+  // Changing language or speech mode cannot move the following row.
+  const spanish = displaySymbol(symbol, 'es');
+  const captions = new Set([symbol.label, spanish.label, symbol.phrase, spanish.phrase]);
+  if (symbol.word) captions.add(symbol.word);
+  if (spanish.word) captions.add(spanish.word);
+  captions.delete(display.label);
+  const reserve = Array.from(captions, text => (
+    <i key={text} aria-hidden="true" className="caption-measure" data-fit={text}
+      data-single={!/\s/.test(text) || undefined} />
+  ));
+  const longCaption = Math.max(display.label.length, ...Array.from(captions, text => text.length)) > 13;
   // In a very narrow column, balance a long single word across its
   // lines. Phrases should still wrap at spaces before breaking a word.
   const balance = {
     'data-single': !/\s/.test(display.label) || undefined,
-    'data-single-reserve': !/\s/.test(alternate) || undefined,
   };
   const labelEl = labelPosition !== 'hidden' && (
     <span className="symbol-label" {...balance}
       data-caption={ocean ? display.label : undefined}
-      data-long={ocean && longCaption ? true : undefined}
-      data-reserve={alternate !== display.label ? alternate : undefined}>
+      data-long={ocean && longCaption ? true : undefined}>
+      {reserve}
       <span>{display.label}</span>
     </span>
   );
@@ -270,7 +279,7 @@ export function SymbolCard({
         {hasOverride && <span className="symbol-card-edit-badge" />}
         <span className={display.picture ? 'health-picture' : hasImage ? 'symbol-image-container' : 'symbol-emoji'}>&nbsp;</span>
         {labelPosition !== 'hidden' && (
-          <span className="symbol-label" {...balance} data-reserve={alternate} data-hidden-label={display.label} />
+          <span className="symbol-label" {...balance} data-hidden-label={display.label}>{reserve}</span>
         )}
       </div>
     );

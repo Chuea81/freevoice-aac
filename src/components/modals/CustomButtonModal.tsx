@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from '../../store/settingsStore';
 import { BoardIcon } from '../BoardIcon';
-import { displaySymbol } from '../../data/boardVocabulary';
+import { modeFor, speechTile } from '../../data/boardSpeech';
 import { PilotImage } from '../PilotImage';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useModalA11y } from '../../hooks/useModalA11y';
@@ -45,7 +45,8 @@ export function CustomButtonModal({ open, ...props }: Props) {
 // A new editing session starts with the real symbol. Renders for the same
 // target (including a delayed board list) must not replace unsaved edits.
 function ButtonEditor({ onClose, editTarget, defaultBoardId }: Omit<Props, 'open'>) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const modes = useSettingsStore(s => s.boardSpeech);
   const ocean = useSettingsStore(s => s.boardTheme === 'ocean');
   const addSymbolToBoard = useBoardStore((s) => s.addSymbolToBoard);
   const updateCustomButton = useBoardStore((s) => s.updateCustomButton);
@@ -88,13 +89,18 @@ function ButtonEditor({ onClose, editTarget, defaultBoardId }: Omit<Props, 'open
 
   const previewEmoji = picker.mode === 'emoji' ? picker.emoji : (picker.imageUrl ? (picker.emoji || '') : (picker.mode === 'symbols' ? picker.emoji : ''));
   const previewImageUrl = picker.imageUrl;
-  const previewLabel = name.trim() || t('buttonEditor.caption');
+  const mode = modeFor(modes, targetBoard);
   // Only preview a pack picture if saving the current edit would retain it.
-  const previewPicture = editTarget ? displaySymbol({
-    ...editTarget, label: name.trim(), phrase: phrase.trim() || name.trim(),
+  const previewPicture = editTarget ? speechTile({
+    ...editTarget, boardId: targetBoard, label: name.trim(), phrase: phrase.trim() || name.trim(),
     emoji: previewEmoji, imageUrl: previewImageUrl,
     audioBlob: voiceOption === 'recording' ? audio?.audioBlob : undefined,
-  }, 'en') : undefined;
+  }, i18n.language, modes) : undefined;
+  const wordOnly = mode === 'words' && voiceOption === 'tts';
+  const short = name.trim() || t('buttonEditor.caption');
+  const full = phrase.trim() || short;
+  const previewLabel = previewPicture?.label || (mode === 'original' || wordOnly ? short : full);
+  const previewSpeech = previewPicture?.phrase || (wordOnly ? short : full);
 
   // Filter system bar boards out of the placement dropdown — they don't render
   // a regular grid so an Add card can't surface there.
@@ -232,7 +238,7 @@ function ButtonEditor({ onClose, editTarget, defaultBoardId }: Omit<Props, 'open
             <strong>{t('buttonEditor.preview')}</strong>
             <div className="cbm-preview-speech">
               {ocean && <BoardIcon name={voiceOption === 'recording' ? 'mic' : 'speak'} />}
-              <bdi>{voiceOption === 'recording' ? t('buttonEditor.clip') : phrase.trim() || name.trim() || t('buttonEditor.phrase')}</bdi>
+              <bdi>{voiceOption === 'recording' ? t('buttonEditor.clip') : previewSpeech}</bdi>
             </div>
           </div>
         </div>
@@ -243,7 +249,7 @@ function ButtonEditor({ onClose, editTarget, defaultBoardId }: Omit<Props, 'open
           <input
             id="cbm-name"
             type="text"
-            placeholder={t('buttonEditor.nameHint')}
+            placeholder={t(mode === 'original' || wordOnly ? 'buttonEditor.nameHint' : 'buttonEditor.caption')}
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={handleEnter}
@@ -256,7 +262,7 @@ function ButtonEditor({ onClose, editTarget, defaultBoardId }: Omit<Props, 'open
           <input
             id="cbm-phrase"
             type="text"
-            placeholder={t('buttonEditor.phraseHint')}
+            placeholder={t(wordOnly ? 'boardSpeech.phrases' : 'buttonEditor.phraseHint')}
             value={phrase}
             onChange={(e) => setPhrase(e.target.value)}
             onKeyDown={handleEnter}
@@ -279,7 +285,7 @@ function ButtonEditor({ onClose, editTarget, defaultBoardId }: Omit<Props, 'open
               <span className="cbm-voice-option-icon" aria-hidden="true">{ocean ? <BoardIcon name="speak" /> : '🔊'}</span>
               <span>
                 <strong>{t('buttonEditor.tts')}</strong>
-                <small>{t('buttonEditor.ttsHint')}</small>
+                <small>{mode === 'words' ? t('speech.say', { phrase: short }) : t('buttonEditor.ttsHint')}</small>
               </span>
             </button>
             <button

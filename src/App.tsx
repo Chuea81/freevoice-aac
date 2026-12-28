@@ -16,6 +16,7 @@ function App() {
   const loadProfile = useUserProfileStore((s) => s.loadFromDb);
   const settingsLoaded = useSettingsStore(s => s.loaded);
   const boardTheme = useSettingsStore(s => s.boardTheme);
+  const palette = useSettingsStore(s => s.palette);
   const cardStyle = useSettingsStore((s) => s.cardStyle);
   const { i18n } = useTranslation();
 
@@ -29,7 +30,9 @@ function App() {
     if (!root || !settingsLoaded) return;
     root.className = cardStyle !== 'colors' ? `card-style-${cardStyle}` : '';
     root.toggleAttribute('data-ocean', boardTheme === 'ocean');
-  }, [settingsLoaded, boardTheme, cardStyle]);
+    if (palette === 'standard' || cardStyle === 'high-contrast') delete root.dataset.palette;
+    else root.dataset.palette = palette;
+  }, [settingsLoaded, boardTheme, cardStyle, palette]);
 
   // RTL + language direction
   useEffect(() => {

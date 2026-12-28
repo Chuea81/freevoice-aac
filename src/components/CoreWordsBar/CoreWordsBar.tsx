@@ -3,7 +3,8 @@ import { suggestionPicture, type PilotPicture } from '../../data/pilotPictures';
 import { ShortcutRow } from '../ShortcutRow';
 import { fillPair } from '../../store/firstThenSpeech';
 import { useTranslation } from 'react-i18next';
-import { displaySymbol } from '../../data/boardVocabulary';
+import { speechTile } from '../../data/boardSpeech';
+import { activateTile } from '../../store/activateTile';
 import { spanishPredictions } from '../../data/spanishVocabulary';
 import { useBoardStore } from '../../store/boardStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -45,6 +46,7 @@ function classifyWord(word: string): string {
 interface CoreWordButtonProps {
   word: string;
   choice: string;
+  standalone?: boolean;
   language: string;
   emoji?: string;
   pictureId?: string;
@@ -54,7 +56,7 @@ interface CoreWordButtonProps {
   onActivate: () => void;
 }
 
-function CoreWordButton({ word, choice, language, emoji, imageUrl, pictureId, pilot, wordType, onActivate }: CoreWordButtonProps) {
+function CoreWordButton({ word, choice, standalone, language, emoji, imageUrl, pictureId, pilot, wordType, onActivate }: CoreWordButtonProps) {
   const { t } = useTranslation();
   const { props, previewed } = useWordButton(choice, word, language, onActivate);
   return (
@@ -62,7 +64,7 @@ function CoreWordButton({ word, choice, language, emoji, imageUrl, pictureId, pi
       data-picture-id={pictureId}
       className={`coreword-btn ${getFitzClass(wordType)}${previewed ? ' symbol-previewed' : ''}`}
       {...props}
-      aria-label={t('speech.addWord', { word })}
+      aria-label={standalone ? t('speech.say', { phrase: word }) : t('speech.addWord', { word })}
     >
       <PilotImage picture={pilot}>
         {imageUrl ? <img className="core-photo" src={imageUrl} alt="" /> : emoji && <span aria-hidden="true">{emoji}</span>}
@@ -81,6 +83,7 @@ export function CoreWordsBar() {
   const lastWord = useBoardStore(s => s.outputTokens.at(-1)?.text ?? null);
   const addToken = useBoardStore(s => s.addToken);
   const autoSpeak = useSettingsStore(s => s.autoSpeak);
+  const modes = useSettingsStore(s => s.boardSpeech);
   const fixed = useSettingsStore(s => s.fixedWords);
   const predictions = useSettingsStore(s => s.showCoreWords);
   const spanish = i18n.language.split('-')[0] === 'es';
@@ -93,13 +96,10 @@ export function CoreWordsBar() {
           {fixedIds.map(id => {
             const original = words.find(s => (s.catalogId === undefined ? s.id : s.catalogId) === `default-${id}`);
             if (!original || original.hidden) return <span key={id} aria-hidden="true" />;
-            const s = displaySymbol(original, i18n.language);
+            const s = speechTile(original, i18n.language, modes);
             return (
-              <CoreWordButton key={id} choice={'fixed:' + id} language={s.language} word={s.label} emoji={s.emoji} pictureId={s.pictureId} pilot={s.pilot} imageUrl={s.imageUrl} wordType={s.wordType} onActivate={() => {
-                if (fillPair(s)) return;
-                addToken('', s.word || s.label, s.language, s);
-                if (autoSpeak) void speakMessage(s.phrase, s.audioBlob, s.audioMime, s.language);
-              }} />
+              <CoreWordButton key={id} choice={'fixed:' + id} language={s.language} word={s.label} emoji={s.emoji} pictureId={s.pictureId} pilot={s.pilot} imageUrl={s.imageUrl} wordType={s.wordType}
+                standalone={s.standalone} onActivate={() => activateTile({ ...s, emoji: '' })} />
             );
           })}
         </ShortcutRow>

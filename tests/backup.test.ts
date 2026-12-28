@@ -409,3 +409,16 @@ test('version 2 full profiles with one device voice still pass replacement and m
   assert.deepEqual(await db.symbols.get(custom.id), custom);
   assert.equal((await mergeImport(file)).success, true);
 });
+
+test('full backup restores board speech overrides and a soft palette together', async () => {
+  await makeProfile();
+  const modes = JSON.stringify([['', 'words'], [boards[1].id, 'standalone']]);
+  await db.settings.bulkPut([{ key: 'boardSpeech', value: modes }, { key: 'boardPalette', value: 'sage' }]);
+  await exportProfile();
+  const file = new File([downloads[0]], 'my-boards.json');
+  await db.settings.bulkDelete(['boardSpeech', 'boardPalette']);
+  await replaceWithVerifiedBackup(file);
+  assert.equal((await db.settings.get('boardSpeech'))?.value, modes);
+  assert.equal((await db.settings.get('boardPalette'))?.value, 'sage');
+  assert.deepEqual(await db.symbols.get(custom.id), custom);
+});

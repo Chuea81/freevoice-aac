@@ -28,7 +28,13 @@ export function ShortcutRow({ className, label, children }: {
 
   return (
     <div className="shortcut-frame">
-      <div ref={track} className={className} role="toolbar" aria-label={label}>
+      <div ref={track} className={className} role="toolbar" aria-label={label}
+        onFocus={event => {
+          // Browsers can leave a partially visible shortcut under an edge cue.
+          if (event.target.matches('button:focus-visible')) {
+            event.target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+          }
+        }}>
         {children}
       </div>
       {edges.left && <span aria-hidden="true" className="shortcut-edge left">‹</span>}

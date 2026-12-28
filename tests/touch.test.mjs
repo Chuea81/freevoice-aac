@@ -207,7 +207,7 @@ test('touch delay cancels a short tap and commits only once after a sustained pr
   await help.tap();
   await expectOutput(page, ['Happy'], ['I am happy']);
   await help.press('Enter');
-  await expectOutput(page, ['Happy', 'I need help'], ['I am happy', 'I need help']);
+  await expectOutput(page, ['Happy'], ['I am happy', 'I need help']);
 });
 
 async function fullyReachable(locator) {
@@ -232,19 +232,20 @@ test('fresh landscape launch reaches Help, a full tile, correction and Speak wit
   await fullyReachable(help);
   for (let i = 0; i < 5; i++) await fullyReachable(page.locator('#symbol-grid .symbol-card').nth(i));
   await help.tap();
-  await expectOutput(page, ['I need help'], ['I need help']);
+  await expectOutput(page, [], ['I need help']);
   const home = page.getByRole('tab', { name: 'HOME', exact: true });
   await home.press('ArrowRight');
   await page.keyboard.press('Enter');
   const happy = page.getByRole('button', { name: 'Speak I am happy', exact: true });
   await fullyReachable(happy);
   await happy.tap();
-  await expectOutput(page, ['I need help', 'Happy'], ['I need help', 'I am happy']);
+  await expectOutput(page, ['Happy'], ['I need help', 'I am happy']);
+  await happy.tap();
   await fullyReachable(page.locator('#btn-delete'));
   await page.locator('#btn-delete').tap();
   await fullyReachable(page.locator('#btn-speak'));
   await page.locator('#btn-speak').tap();
-  await expectOutput(page, ['I need help'], ['I need help', 'I am happy', 'I need help']);
+  await expectOutput(page, ['Happy'], ['I need help', 'I am happy', 'I am happy', 'Happy']);
   await page.reload();
   await page.locator('#btn-settings').click();
   await page.getByRole('button', { name: 'Personalize FreeVoice' }).click();
@@ -259,7 +260,7 @@ test('200% zoom allows panning and a half-size layout keeps correction and speec
   await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
   assert.equal(await page.evaluate(() => window.visualViewport.scale), 2);
   await page.locator('.quickfire-btn').first().tap();
-  await expectOutput(page, ['I need help'], ['I need help']);
+  await expectOutput(page, [], ['I need help']);
   await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
   // Desktop zoom also reduces the layout viewport. Exercise that separately.
   await page.setViewportSize({ width: 422, height: 195 });
@@ -267,9 +268,10 @@ test('200% zoom allows panning and a half-size layout keeps correction and speec
   await no.scrollIntoViewIfNeeded();
   await fullyReachable(no);
   await no.tap();
+  await no.tap();
   await page.locator('#btn-delete').click();
   await page.locator('#btn-speak').click();
-  await expectOutput(page, ['I need help'], ['I need help', 'No', 'I need help']);
+  await expectOutput(page, ['No'], ['I need help', 'No', 'No', 'No']);
 });
 
 test('fixed core slots survive predictions, deletion, preference changes and restart', async t => {
@@ -309,7 +311,7 @@ test('Spanish labels, search, composed speech and English fallback use the inten
   await page.getByRole('button', { name: 'Empezar a hablar' }).tap();
   const help = page.locator('.quickfire-btn').first();
   await help.waitFor();
-  assert.equal((await help.innerText()).includes('Ayuda'), true);
+  assert.equal((await help.innerText()).includes('Necesito ayuda'), true);
   const position = await help.boundingBox();
   await page.getByRole('button', { name: 'Buscar símbolos' }).tap();
   await page.getByRole('searchbox', { name: 'Buscar símbolos' }).fill('ayuda');
@@ -390,7 +392,7 @@ test('holding Enter selects only once on the grid, shortcuts and Search', async 
   await page.locator('.search-trigger-btn').press('Enter');
   await page.locator('.search-input').fill('happy');
   await repeat(page.locator('.search-result-item').first());
-  assert.equal(await page.locator('.speech-token').count(), 4);
+  assert.equal(await page.locator('.speech-token').count(), 3);
   assert.equal(await page.evaluate(() => window.spoken.length), 4);
 });
 
@@ -409,22 +411,26 @@ test('Auditory Touch shares one preview across the grid, shortcuts and Search', 
   await happy.tap();
   assert.equal(await page.locator('.speech-token').count(), 0);
   assert.equal(await page.evaluate(() => window.spoken.length), 5);
-  for (const [index, control] of [fast, fixed, suggested].entries()) {
+  let tokens = 0;
+  for (const control of [fast, fixed, suggested]) {
     await control.tap();
-    assert.equal(await page.locator('.speech-token').count(), index);
+    assert.equal(await page.locator('.speech-token').count(), tokens);
     await control.tap();
-    assert.equal(await page.locator('.speech-token').count(), index + 1);
+    if (control !== fast) tokens++;
+    assert.equal(await page.locator('.speech-token').count(), tokens);
   }
+  assert.equal(await page.evaluate(() => window.spoken.length), 11);
   await page.locator('.search-trigger-btn').tap();
   await page.locator('.search-input').fill('happy');
   const result = page.locator('.search-result-item').first();
   await result.tap();
-  assert.equal(await page.locator('.speech-token').count(), 3);
+  assert.equal(await page.locator('.speech-token').count(), 2);
   await result.tap();
-  assert.equal(await page.locator('.speech-token').count(), 4);
+  assert.equal(await page.locator('.speech-token').count(), 3);
   await page.keyboard.press('Escape');
   await fast.press('Space');
-  assert.equal(await page.locator('.speech-token').count(), 5);
+  assert.equal(await page.locator('.speech-token').count(), 3);
+  assert.equal(await page.evaluate(() => window.spoken.at(-1)), 'I need help');
   await happy.tap();
   await page.locator('#btn-clear').tap();
   await happy.tap();
@@ -500,7 +506,7 @@ test('two Ayuda results have readable board names, no early empty notice and liv
   const input = page.locator('.search-input');
   await input.fill('ayuda');
   assert.equal(await page.locator('.search-empty').count(), 0);
-  const results = page.locator('.search-result-item').filter({ has: page.getByText('Ayuda', { exact: true }) });
+  const results = page.locator('.search-result-item').filter({ has: page.getByText(/^(Ayuda|Necesito ayuda)$/) });
   await results.nth(1).waitFor();
   const labels = await results.evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')));
   assert.ok(labels.some(label => label.endsWith('· Inicio')));
@@ -883,9 +889,11 @@ test('Ocean keeps the familiar board, speech actions and shortcuts in place and 
   await page.locator('#picture-pack[aria-checked=true]').waitFor();
   await tap('.settings-back-btn');
   await tap('.quickfires-strip [data-picture=help]');
+  assert.equal(await page.locator('.speech-token').count(), 0);
+  await tap('#symbol-grid [data-picture=help]');
   await page.locator('.speech-token [data-picture=help]').waitFor();
   await compare([[390, 844], [844, 390], [422, 195], [1024, 768], [1366, 768]]);
-  await expectOutput(page, ['I need help'], ['I need help']);
+  await expectOutput(page, ['Help'], ['I need help', 'I need help']);
   await tap('#btn-clear');
   await page.getByRole('tab', { name: 'BODY', exact: true }).tap();
   await page.getByRole('button', { name: 'Medical category' }).tap();
@@ -899,6 +907,8 @@ test('Ocean keeps the familiar board, speech actions and shortcuts in place and 
   await page.getByRole('button', { name: 'Océano', exact: true }).waitFor();
   await tap('.settings-back-btn');
   await tap('.quickfires-strip [data-picture=help]');
+  assert.equal(await page.locator('.speech-token').count(), 0);
+  await tap('#symbol-grid [data-picture=help]');
   await page.locator('.speech-token [data-picture=help]').waitFor();
   await compare([[768, 1024]]);
 });
@@ -1282,6 +1292,7 @@ test('Spanish picture IDs survive search, speech, First/Then and changes to an e
   await home.tap();
   const help = page.locator('.speech-token' + pick(19));
   assert.ok((await help.innerText()).includes('Ayuda'));
+  assert.equal(await page.evaluate(() => window.spoken.at(-1)), 'Necesito ayuda');
   await help.locator('[data-picture=help]').waitFor();
   const searchWater = async () => {
     await tap('.search-trigger-btn');
@@ -1546,4 +1557,205 @@ test('the first editor frame already contains the name, phrase and picture of th
   await page.keyboard.press('Escape');
   await help.click({ button: 'right' });
   assert.equal(await page.locator('#cbm-name').inputValue(), 'Help');
+});
+
+// Board speech and softer colors from the December AAC user feedback.
+async function chooseSpeech(page, mode, board = '') {
+  await page.locator('#speech-board').selectOption(board);
+  const button = page.locator(mode ? '[data-mode=' + mode + ']' : '.mode-inherit');
+  await button.click();
+  await page.locator('.speech-mode-options[aria-busy=false]').waitFor();
+  assert.equal(await button.getAttribute('aria-pressed'), 'true');
+}
+
+test('board speech matches Wash Hands, Sleepy and Headache across tiles, replay, Delete and Search', async t => {
+  const page = await launch(t, { width: 390, height: 844 });
+  await page.locator('.welcome-start').tap();
+  const card = id => page.locator('.symbol-card[data-picture-id="default-' + id + '"]');
+  const settings = page.locator('#btn-settings');
+  const back = page.locator('.settings-back-btn');
+  await settings.tap();
+  await chooseSpeech(page, 'words');
+  await back.tap();
+  await card(4).tap();
+  assert.equal(await card(681).getAttribute('aria-label'), 'Speak Wash Hands');
+  await card(681).tap();
+  await expectOutput(page, ['Wash Hands'], ['Wash Hands']);
+  await page.locator('#btn-clear').tap();
+  await settings.tap();
+  await chooseSpeech(page, 'phrases', 'body');
+  await chooseSpeech(page, 'phrases', 'body_health');
+  await back.tap();
+  assert.equal(await card(678).locator('.symbol-label').textContent(), 'I am sleepy');
+  await card(678).tap();
+  await card(674).tap();
+  await card(752).press('Enter');
+  await page.locator('#speech-output').tap();
+  const sentence = ['I am sleepy', 'I have a headache'];
+  const spoken = ['Wash Hands', ...sentence, sentence.join(' ')];
+  await expectOutput(page, sentence, spoken);
+  await page.locator('#btn-delete').tap();
+  await expectOutput(page, [sentence[0]], spoken);
+  await page.locator('.quickfire-btn').first().tap();
+  await expectOutput(page, [sentence[0]], [...spoken, 'I need help']);
+  await page.locator('#btn-clear').tap();
+  await page.reload();
+  await page.locator('.search-trigger-btn').tap();
+  for (const [query, id] of [['sleepy', 678], ['headache', 752]]) {
+    await page.locator('.search-input').fill(query);
+    await page.locator('.search-result-item[data-picture-id="default-' + id + '"]').tap();
+  }
+  await page.locator('.search-close').click();
+  await page.locator('#btn-speak').press('Enter');
+  await expectOutput(page, sentence, [...sentence, sentence.join(' ')]);
+  await settings.tap();
+  await chooseSpeech(page, null, 'body');
+  await back.tap();
+  await card(4).tap();
+  assert.equal(await card(678).getAttribute('aria-label'), 'Speak Sleepy');
+  await expectOutput(page, sentence, [...sentence, sentence.join(' ')]);
+});
+
+test('standalone boards preserve typed and tiled drafts, silent Search and First/Then slots', async t => {
+  const page = await launch(t, { width: 768, height: 1024 });
+  const tap = selector => page.locator(selector).first().tap();
+  await tap('.welcome-start');
+  await tap('.symbol-card[data-picture-id="default-14"]');
+  await tap('#btn-keyboard');
+  await page.locator('.speech-keyboard-input').fill('please');
+  await tap('#btn-settings');
+  await chooseSpeech(page, 'standalone', 'body');
+  await tap('.settings-back-btn');
+  await tap('.symbol-card[data-picture-id="default-4"]');
+  await tap('.symbol-card[data-picture-id="default-678"]');
+  await tap('.quickfire-btn');
+  await tap('#speech-output .speech-token');
+  assert.equal(await page.locator('#speech-output').getAttribute('aria-label'), 'Message: Yes please');
+  assert.deepEqual(await page.evaluate(() => window.spoken), ['Yes', 'I am sleepy', 'I need help', 'Yes please']);
+  await tap('#btn-settings');
+  await tap('#control-autoSpeak');
+  await tap('.settings-back-btn');
+  await tap('.search-trigger-btn');
+  await page.locator('.search-input').fill('sleepy');
+  await tap('.search-result-item[data-picture-id="default-678"]');
+  assert.equal(await page.locator('.search-modal').count(), 0);
+  assert.equal(await page.locator('#partner-message-text').innerText(), 'I am sleepy');
+  await tap('.partner-message-close');
+  await tap('#btn-settings');
+  await page.locator('.settings-row').filter({ hasText: 'First, Then Mode' }).getByRole('button').click();
+  await tap('.settings-back-btn');
+  await tap('.predictions button');
+  const slots = page.locator('.ft-slot-label');
+  const before = await slots.allTextContents();
+  assert.equal(before.length, 1);
+  await tap('.symbol-card[data-picture-id="default-678"]');
+  await tap('.partner-message-close');
+  assert.deepEqual(await slots.allTextContents(), before);
+  await tap('#btn-keyboard');
+  assert.equal(await page.locator('#speech-output').getAttribute('aria-label'), 'Message: Yes please');
+  assert.equal(await page.evaluate(() => window.spoken.length), 4);
+});
+
+test('Spanish full phrases preview once before activation and keep their language on replay', async t => {
+  const page = await launch(t, { width: 320, height: 640 }, 'es-MX');
+  await page.locator('.welcome-start').tap();
+  await page.locator('#btn-settings').tap();
+  await chooseSpeech(page, 'phrases');
+  await page.locator('#control-auditoryTouch').click();
+  await page.locator('.settings-back-btn').tap();
+  await page.locator('.symbol-card[data-picture-id="default-4"]').tap();
+  const tile = page.locator('.symbol-card[data-picture-id="default-678"]');
+  assert.equal(await tile.getAttribute('aria-label'), 'Decir Tengo sueño');
+  await tile.tap();
+  assert.equal(await page.locator('.speech-token').count(), 0);
+  await tile.tap();
+  await page.locator('#btn-speak').tap();
+  assert.equal(await page.locator('.speech-token').count(), 1);
+  assert.deepEqual(await page.evaluate(() => window.spoken), Array(3).fill('Tengo sueño'));
+  assert.deepEqual(await page.evaluate(() => window.languages), Array(3).fill('es-ES'));
+});
+
+test('soft board colors reach both themes and reset without filtering pictures or overriding High Contrast', async t => {
+  const page = await launch(t, { width: 390, height: 844 });
+  const tap = selector => page.locator(selector).first().tap();
+  await tap('.welcome-start');
+  await tap('.symbol-card[data-picture-id="default-1222"]');
+  const surfaces = () => page.evaluate(() =>
+    ['#speech-bar', '#btn-speak', '.quickfire-btn', '#breadcrumb', '.tab-btn.active', '#symbol-grid']
+      .map(selector => getComputedStyle(document.querySelector(selector)).backgroundColor));
+  const red = page.locator('.symbol-card[data-picture-id="default-998"]');
+  const art = await red.locator('.symbol-emoji').textContent();
+  assert.equal(art, '🔴');
+  const base = await surfaces();
+  const previous = new Set();
+  for (const palette of ['sage', 'slate', 'lilac']) {
+    await tap('#btn-settings');
+    await tap('[data-sample=' + palette + ']');
+    await page.locator('#root[data-palette=' + palette + ']').waitFor();
+    await tap('.settings-back-btn');
+    await red.waitFor();
+    assert.equal(await red.evaluate(el => getComputedStyle(el).filter), 'none');
+    assert.equal(await red.locator('.symbol-emoji').textContent(), art);
+    const current = await surfaces();
+    assert.ok(current.every((value, i) => value !== base[i]));
+    previous.add(current[0]);
+  }
+  assert.equal(previous.size, 3);
+  await page.reload();
+  await page.locator('#root[data-palette=lilac]').waitFor();
+  await tap('#btn-settings');
+  await tap('#theme-classic');
+  await page.locator('#theme-classic[aria-pressed=true]').waitFor();
+  await page.getByRole('button', { name: 'High Contrast', exact: true }).tap();
+  assert.equal(await page.locator('#root').getAttribute('data-palette'), null);
+  await page.getByRole('button', { name: 'Colors', exact: true }).tap();
+  await tap('.settings-back-btn');
+  assert.equal((await surfaces())[0], [...previous][2]);
+  await tap('#btn-settings');
+  await tap('#theme-ocean');
+  await tap('[data-sample=standard]');
+  await page.locator('[data-sample=standard][aria-pressed=true]').waitFor();
+  await tap('.settings-back-btn');
+  assert.deepEqual(await surfaces(), base);
+});
+
+test('Spanish Body keeps tile geometry across speech modes and the editor previews each selection', async t => {
+  const page = await launch(t, { width: 320, height: 640 }, 'es-MX');
+  await page.locator('.welcome-start').tap();
+  await page.locator('.symbol-card[data-picture-id="default-4"]').tap();
+  const sleepy = page.locator('.symbol-card[data-picture-id="default-678"]');
+  const measure = async () => {
+    await sleepy.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    return page.locator('.grid-cell,.quickfire-btn').evaluateAll(nodes =>
+      nodes.map(n => [n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight]));
+  };
+  const settings = page.locator('#btn-settings');
+  const back = page.locator('.settings-back-btn');
+  for (const dense of [false, true]) {
+    if (dense) {
+      await settings.tap();
+      await page.locator('.settings-btn-option').filter({ hasText: /^8$/ }).click();
+      await page.getByRole('button', { name: 'Grande', exact: true }).click();
+      await back.tap();
+    }
+    const before = await measure();
+    for (const mode of ['phrases', 'standalone', 'words', 'original']) {
+      await settings.tap();
+      await chooseSpeech(page, mode, 'body');
+      await back.tap();
+      assert.deepEqual(await measure(), before, mode);
+      if (!dense) {
+        const expectedLabel = await sleepy.locator('.symbol-label').textContent();
+        await sleepy.click({ button: 'right' });
+        assert.equal(await page.locator('.cbm-preview-label').textContent(), expectedLabel);
+        assert.equal(await page.locator('.cbm-preview-speech').textContent(), mode === 'words' ? 'Sueño' : 'Tengo sueño');
+        await page.locator('#cbm-name').fill('Nap');
+        await page.locator('#cbm-phrase').fill('Time to sleep');
+        assert.equal(await page.locator('.cbm-preview-speech').textContent(), mode === 'words' ? 'Nap' : 'Time to sleep');
+        await page.keyboard.press('Escape');
+      }
+    }
+  }
+  assert.deepEqual(await page.evaluate(() => window.spoken), []);
 });

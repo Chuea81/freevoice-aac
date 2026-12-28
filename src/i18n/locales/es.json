@@ -1,4 +1,30 @@
 {
+  "boardSpeech": {
+    "title": "Voz del tablero",
+    "scope": "Elige un tablero",
+    "default": "Opción predeterminada",
+    "inherit": "Usar la opción predeterminada · {{mode}}",
+    "words": "Palabras",
+    "wordsHint": "Dice «Sueño» y lo añade al mensaje.",
+    "phrases": "Frases completas",
+    "phrasesHint": "Dice «Tengo sueño» y lo añade al mensaje.",
+    "standalone": "Frases independientes",
+    "standaloneHint": "Dice «Tengo sueño» una vez sin cambiar el mensaje.",
+    "original": "Original",
+    "originalHint": "Dice «Tengo sueño» y añade «Sueño».",
+    "note": "Cada tablero puede tener su propia opción. Las frases rápidas siempre se mantienen aparte. Las grabaciones conservan su frase guardada.",
+    "silent": "La voz al tocar está desactivada. Puedes escribir en silencio o mostrar frases independientes en letra grande.",
+    "error": "No se pudo guardar el cambio. Vuelve a elegir la opción para intentarlo de nuevo."
+  },
+  "palette": {
+    "title": "Colores del tablero",
+    "hint": "Elige tonos suaves para las casillas, los accesos directos y los controles. Las imágenes conservan sus colores.",
+    "contrast": "El alto contraste tiene prioridad. Tus colores se aplicarán al desactivarlo.",
+    "standard": "Colores originales",
+    "sage": "Verde suave",
+    "slate": "Azul suave",
+    "lilac": "Lila suave"
+  },
   "buttonEditor": {
     "editDefault": "Editar botón predeterminado",
     "edit": "Editar botón personalizado",

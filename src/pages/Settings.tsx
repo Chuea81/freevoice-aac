@@ -13,6 +13,7 @@ import { CustomContentManager } from '../components/settings/CustomContentManage
 import { About } from './About';
 import { db } from '../db';
 import { SettingsJump, SettingsRail } from '../components/settings/SettingsNavigation';
+import { BoardSpeechSetting, PaletteSetting } from '../components/settings/BoardOptions';
 import { BoardThemeSetting } from '../components/settings/BoardThemeSetting';
 import { PicturePackSetting } from '../components/settings/PicturePackSetting';
 import { ReplaceProfile } from '../components/settings/ReplaceProfile';
@@ -144,6 +145,7 @@ export function Settings({ onBack, onOpenProfile }: { onBack: () => void; onOpen
 
       // Reset all stores to defaults
       useSettingsStore.setState({
+        boardSpeech: new Map(), palette: 'standard',
         gridColumns: 0,
         symbolSize: 'medium',
         cardStyle: 'colors',
@@ -319,6 +321,7 @@ export function Settings({ onBack, onOpenProfile }: { onBack: () => void; onOpen
               {settings.autoSpeak ? t('settings.on', 'ON') : t('settings.off2', 'OFF')}
             </button>
           </div>
+          <BoardSpeechSetting />
         </section>
 
         {/* ── COMMUNICATION MODE ── */}
@@ -362,6 +365,7 @@ export function Settings({ onBack, onOpenProfile }: { onBack: () => void; onOpen
         <section className="settings-section">
           <h2 id="section-display" tabIndex={-1} className="settings-section-title">{t('settings.display', 'Display')}</h2>
           <BoardThemeSetting />
+          <PaletteSetting />
           <div className="settings-row">
             <label id="label-gridColumns">{t('settings.gridColumns', 'Grid Columns')}</label>
             <div className="settings-btn-group" role="group" aria-labelledby="label-gridColumns">
